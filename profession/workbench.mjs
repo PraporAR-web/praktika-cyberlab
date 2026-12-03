@@ -1,6 +1,7 @@
 import {blocks, skills, roles, cases} from './content.mjs';
 import {KEY,NOTES_LIMIT,IMPORT_LIMIT,emptyState,readState,caseStep,completed,nextStep,journalSummary,parseJournal,mergeJournal} from './state.mjs';
 import {worked,projectStages} from './learning.mjs';
+import {assignments,caseDirections} from './assignments.mjs';
 const main=document.querySelector('main');
 const saveStatus=document.querySelector('#save-status');
 const model={skills,roles,cases,worked,stages:projectStages};
@@ -61,7 +62,7 @@ function desk(){
  const project=state.lastView==='project';
  const title=project?'Учебный сервис под наблюдением':t?.title??c.title;
  const label=project?'Итоговый проект':t?'Учебная тема':'Кейс ИС / '+ticket;
- const subtitle=project?'Собери стенд и пройди приёмку по своим доказательствам.':t?t.summary:last?'Шаг '+(step+1)+' из '+c.steps.length+': '+c.steps[step].title:'Проверь, почему не открывается отчёт, и подтверди восстановление.';
+ const subtitle=project?'Собери стенд и пройди приёмку по своим доказательствам.':t?t.summary:last?'Шаг '+(step+1)+' из '+c.steps.length+': '+caseDirections[c.id][step].title:'Проверь, почему не открывается отчёт, и подтверди восстановление.';
  const link=project?'#project':t?'#skill/'+t.id:caseLink(c.id,step);
  const countProject=projectStages.filter(stage=>state.project[stage.id]).length;
  const started=project||t||last;
@@ -101,19 +102,26 @@ function map(group){
  ${group&&role&&!skills.some(s=>s.group===group&&role.skills.includes(s.id))?'<p class="empty">В этом блоке нет тем выбранной роли. Выбери «Вся карта», чтобы показать все навыки.</p>':''}`;
 }
 function skillView(s){
- const linked=cases.filter(c=>c.skills.includes(s.id)), ex=worked[s.id];
+ const linked=cases.filter(c=>c.skills.includes(s.id)), ex=worked[s.id], task=assignments[s.id];
  const siblings=skills.filter(x=>x.group===s.group);
  const next=siblings[siblings.indexOf(s)+1];
  return `<div class="narrow">${buttonLink('К карте профессии','#map','secondary')}${head(blocks.find(b=>b.id===s.group).title,s.title,s.summary)}
- <section class="card unit"><p class="eyebrow">РАЗБОР</p><h2>Как это устроено</h2><ul>${escList(s.principles)}</ul>${s.resource?`<p class="source"><a href="${s.resource[1]}">${esc(s.resource[0])} →</a></p>`:''}</section>
- <section class="card unit"><p class="eyebrow">РАБОЧИЙ ПРИМЕР</p><h2>Разбор по шагам</h2><p>${esc(ex.scenario)}</p><pre class="evidence"><code>${esc(ex.trace)}</code></pre><ol class="walkthrough">${escList(ex.walkthrough)}</ol></section>
- <section class="card unit"><p class="eyebrow">ПРОВЕРКА ПОНИМАНИЯ</p><h2 id="skill-question">${esc(ex.question)}</h2><div class="choices" role="group" aria-labelledby="skill-question">${ex.options.map((label,j)=>`<button data-lesson="${s.id}" data-option="${j}" aria-pressed="${state.quiz[s.id]===j}">${esc(label)}</button>`).join('')}</div>
- <div id="lesson-feedback" role="status">${lessonResponse(ex,state.quiz[s.id])}</div><details><summary>Подсказка к практике</summary><p>${esc(ex.hint)}</p></details></section>
- <section class="card unit"><p class="eyebrow">ЗАДАНИЕ НА СТЕНДЕ</p><h2>Проверь на практике</h2><p>${esc(s.exercise)}</p><div class="criterion"><h3>Как понять, что умеешь</h3><p>${esc(s.proof)}</p></div><label class="self"><input type="checkbox" data-verify="${s.id}" ${state.verified[s.id]?'checked':''}> Могу повторить и объяснить результат без подсказки</label><p class="fine">Это твоя самопроверка, не автоматическая оценка.</p></section>
- ${['python','api'].includes(s.id)?`<section class="card unit"><h2>Проверка на твоём компьютере</h2><p>Скачай готовый пример на выдуманных данных. Запусти python3 data_practice.py, затем испорти одну границу и проверь, что тест упадёт. Никаких внешних пакетов не нужно.</p><a class="secondary" href="labs/data_practice.py" download>Скачать data_practice.py ↓</a></section>`:''}
- ${linked.length?`<section class="card unit"><p class="eyebrow">РАБОЧИЙ КЕЙС</p><div class="actions">${linked.map(c=>buttonLink(c.title,caseLink(c.id,nextStep(state,c)),'secondary')).join('')}</div></section>`:''}
+ <section class="card unit assignment" aria-labelledby="task-title">
+ <p class="eyebrow">СНАЧАЛА ЗАДАНИЕ</p><h2 id="task-title">${esc(task.title)}</h2><p><strong>Что понадобится:</strong> ${esc(task.needs)}</p>
+ ${['networks','monitor','deploy','portfolio'].includes(s.id)?`<div class="actions">${buttonLink('Открыть инструкцию запуска API','#lab','secondary')}</div>`:''}
+ ${['python','api'].includes(s.id)?'<div class="actions"><a class="secondary" href="labs/data_practice.py" download>Скачать data_practice.py ↓</a></div>':''}
+ <h3>Что сделать</h3><ol class="plain-steps">${escList(task.steps)}</ol>
+ <h3>Как выглядит результат</h3><pre class="evidence answer-example"><code>${esc(task.example)}</code></pre>
+ <p class="done-when"><strong>Готово, если:</strong> ${esc(task.done)}</p>
+ <details><summary>Подсказка к заданию</summary><p>${esc(ex.hint)}</p></details>
+ </section>
+ <section class="card unit"><details><summary>Разобрать пример и понятия</summary><p>${esc(ex.scenario)}</p><pre class="evidence"><code>${esc(ex.trace)}</code></pre><ol class="walkthrough">${escList(ex.walkthrough)}</ol><h3>Что здесь важно</h3><ul>${escList(s.principles)}</ul>${s.resource?`<p class="source"><a href="${s.resource[1]}">${esc(s.resource[0])} →</a></p>`:''}</details></section>
+ <section class="card unit"><p class="eyebrow">ОДИН ВОПРОС</p><h2 id="skill-question">${esc(ex.question)}</h2><div class="choices" role="group" aria-labelledby="skill-question">${ex.options.map((label,j)=>`<button data-lesson="${s.id}" data-option="${j}" aria-pressed="${state.quiz[s.id]===j}">${esc(label)}</button>`).join('')}</div>
+ <div id="lesson-feedback" role="status">${lessonResponse(ex,state.quiz[s.id])}</div><label class="self"><input type="checkbox" data-verify="${s.id}" ${state.verified[s.id]?'checked':''}> Я выполнил задание и могу повторить его без подсказки</label><p class="fine">Приложение проверяет вариант ответа. Практику на компьютере ты сверяешь с примером сам.</p></section>
+ ${linked.length?`<section class="card unit"><h2>Потренироваться на похожей заявке</h2><div class="actions">${linked.map(c=>buttonLink(c.title,caseLink(c.id,nextStep(state,c)),'secondary')).join('')}</div></section>`:''}
  ${next?buttonLink('Следующая тема: '+next.title,'#skill/'+next.id):''}</div>`;
 }
+
 function lessonResponse(ex,i){
  if(!Number.isInteger(i))return '';
  const correct=i===ex.right;
@@ -121,7 +129,7 @@ function lessonResponse(ex,i){
 }
 
 function caseList(){
- return head('ТРЕНАЖЁР','Рабочие заявки','Разбери симптомы, собери доказательства и передай решение. Подсказка и решебник открываются отдельно. Прохождение можно прервать в любой момент.')+
+ return head('ТРЕНАЖЁР','Рабочие заявки','Открой заявку, прочитай что нужно сделать и выбери ответ по данным на экране. Команды на компьютере запускать не надо. Подсказка и разбор открываются отдельными кнопками.')+
  `<div class="grid two">${cases.map((c,i)=>{
  const n=completed(state,c);return `<article class="card case-card"><p class="eyebrow">ИС / 00${i+1} · ${esc(c.type)}</p><h2>${esc(c.title)}</h2><p>${esc(c.mission)}</p>${tagRow(c.tags)}<p class="completion">${n} из ${c.steps.length} шагов проверено</p>${buttonLink(n===c.steps.length?'Открыть разбор':n?'Продолжить':'Открыть заявку',caseLink(c.id,nextStep(state,c)),i?'secondary':'primary')}</article>`;
  }).join('')}</div>`;
@@ -131,14 +139,15 @@ function renderFeedback(s,selected){
  return option?`<p class="feedback" data-result="${selected==='right'?'correct':'retry'}">${esc(option[2])}</p>`:'';
 }
 function caseView(c,i){
- const s=c.steps[i], status=state.cases[c.id]?.steps[i], n=completed(state,c);
- const path=c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span> ${esc(x.title)}</a>`).join('');
- return `<div class="case-title"><a href="#cases">Рабочие заявки</a><span aria-hidden="true">/</span><span>${esc(c.title)}</span></div><nav class="compact-steps" aria-label="Быстрый переход между шагами">${c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}" aria-label="${esc(x.title)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span></a>`).join('')}</nav><div class="case-layout"><article class="work-case">
- ${head('ШАГ '+(i+1)+' ИЗ '+c.steps.length,s.title,c.mission)}
- <section class="card unit evidence-unit"><div class="evidence-header"><span aria-hidden="true" class="terminal-dot"></span> ДАННЫЕ ДЛЯ ДИАГНОСТИКИ</div><div class="evidence-body"><h2>Что известно</h2><p>${esc(s.brief)}</p><pre class="evidence"><code>${esc(s.evidence)}</code></pre>${c.id==='service'&&i===0?buttonLink('Повторить на локальном API','#lab','secondary'):''}</div></section>
- <section class="card unit"><p class="eyebrow">ПРОВЕРКА РЕШЕНИЯ</p><h2 id="case-question">${esc(s.question)}</h2><div class="choices" role="group" aria-labelledby="case-question">${s.options.map(([key,title])=>`<button data-choice="${key}" aria-pressed="${status?.selected===key}">${esc(title)}</button>`).join('')}</div><div id="case-feedback" role="status">${renderFeedback(s,status?.selected)}</div>
- <div class="details"><details><summary>Подсказка</summary><p>${esc(s.hint)}</p></details><details><summary>Решебник: ход мысли</summary><p>${esc(s.answer)}</p></details></div></section>
- <section class="card unit"><p class="eyebrow">СВОЙ ХОД МЫСЛИ</p><h2><label for="case-note">Рабочий черновик</label></h2><p id="note-intro">${esc(s.action)} Черновик сохраняется только в этом браузере.</p><textarea id="case-note" maxlength="${NOTES_LIMIT}" aria-describedby="note-intro" placeholder="Запиши факты, гипотезу и следующую проверку…">${esc(status?.note||'')}</textarea></section>
+ const s=c.steps[i], direction=caseDirections[c.id][i], status=state.cases[c.id]?.steps[i], n=completed(state,c);
+ const path=c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span> ${esc(caseDirections[c.id][j].title)}</a>`).join('');
+ return `<div class="case-title"><a href="#cases">Рабочие заявки</a><span aria-hidden="true">/</span><span>${esc(c.title)}</span></div><nav class="compact-steps" aria-label="Быстрый переход между шагами">${c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}" aria-label="${esc(caseDirections[c.id][j].title)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span></a>`).join('')}</nav><div class="case-layout"><article class="work-case">
+ ${head('ШАГ '+(i+1)+' ИЗ '+c.steps.length,direction.title,'Ответ выбираешь по готовым данным. Это не настройка твоего компьютера.')}
+ <section class="card unit assignment" aria-labelledby="case-task-title"><h2 id="case-task-title">Что сделать</h2><p>${esc(direction.doNow)}</p></section>
+ <section class="card unit evidence-unit"><div class="evidence-header"><span aria-hidden="true" class="terminal-dot"></span> ДАННЫЕ ЗАДАНИЯ</div><div class="evidence-body"><h2>Что известно</h2><p>${esc(s.brief)}</p><pre class="evidence"><code>${esc(s.evidence)}</code></pre>${c.id==='service'&&i===0?buttonLink('Повторить на локальном API','#lab','secondary'):''}</div></section>
+ <section class="card unit"><p class="eyebrow">ВЫБЕРИ ОДИН ВАРИАНТ</p><h2 id="case-question">${esc(s.question)}</h2><div class="choices" role="group" aria-labelledby="case-question">${s.options.map(([key,title])=>`<button data-choice="${key}" aria-pressed="${status?.selected===key}">${esc(title)}</button>`).join('')}</div><div id="case-feedback" role="status">${renderFeedback(s,status?.selected)}</div>
+ <div class="details"><details><summary>Подсказка</summary><p>${esc(s.hint)}</p></details><details><summary>Разобрать правильный ответ</summary><p>${esc(s.answer)}</p></details></div></section>
+ <section class="card unit"><p class="eyebrow">СВОЙ ХОД МЫСЛИ</p><h2><label for="case-note">Рабочий черновик</label></h2><p id="note-intro">${esc(direction.format)} Писать не обязательно. Черновик сохраняется в этом браузере.</p><textarea id="case-note" maxlength="${NOTES_LIMIT}" aria-describedby="note-intro" placeholder="Запиши факты, гипотезу и следующую проверку…">${esc(status?.note||'')}</textarea></section>
  <div class="bottom-actions">${i?buttonLink('Предыдущий',caseLink(c.id,i-1),'secondary'):buttonLink('Все заявки','#cases','secondary')}${i+1<c.steps.length?buttonLink('Следующий шаг',caseLink(c.id,i+1)):buttonLink('Открыть журнал','#journal')}</div>
  </article><aside class="card case-outline"><div class="outline-head"><p class="eyebrow">СОДЕРЖАНИЕ КЕЙСА</p><h2>${esc(c.title)}</h2><p class="outline-count">${n} из ${c.steps.length} проверено</p>${progressBar(n,c.steps.length,'Прогресс по кейсу')}</div><nav aria-label="Шаги заявки">${path}</nav><div class="outline-foot">${buttonLink('К списку кейсов','#cases','secondary')}</div></aside></div>`;
 }
@@ -153,8 +162,8 @@ ss -ltn</code></pre><details><summary>Как сверить результат</
 }
 function projectView(){
  const done=projectStages.filter(x=>state.project[x.id]).length;
- return head('ИТОГОВЫЙ ПРОЕКТ','Учебный сервис под наблюдением','Собери одну систему, которую можно запустить, диагностировать и восстановить. Используй синтетические данные и стенд, а не рабочий сервер.')+
- `<div class="case-layout"><div><section class="card unit"><h2>Задание</h2><p>Представь, что тебе передали отчётный сервис. Оформи его как рабочий проект: запускается с чистой копии, отдаёт сводку, имеет понятные проверки и восстанавливается после учебного отказа.</p><div class="actions">${buttonLink('Запустить учебный API','#lab','secondary')}${buttonLink('Разобрать первый отказ','#case/service/1','secondary')}</div></section>
+ return head('ИТОГОВЫЙ ПРОЕКТ','Учебный сервис под наблюдением','Запусти учебный сервис, сломай отчёт специальным учебным режимом и верни его в работу. Затем собери короткую инструкцию, по которой это повторит другой человек.')+
+ `<div class="case-layout"><div><section class="card unit"><h2>С чего начать</h2><ol class="plain-steps"><li>Скачай Python-файл по ссылке «Запустить учебный API» и повтори запуск по инструкции.</li><li>Проверь, что /report возвращает 200. Запусти режим report-down и получи 503. Верни обычный режим и снова получи 200.</li><li>Запиши эти три результата. Потом переходи к пунктам ниже, начиная со схемы запуска.</li></ol><p><strong>Пример записи:</strong> до сбоя 200, при сбое 503, после возврата 200. В реальную систему ничего не вносил.</p><div class="actions">${buttonLink('Запустить учебный API','#lab','secondary')}${buttonLink('Разобрать первый отказ','#case/service/1','secondary')}</div></section>
  ${projectStages.map((s,i)=>`<section class="card unit"><p class="eyebrow">ЭТАП ${i+1}</p><h2>${esc(s.title)}</h2><p>${esc(s.goal)}</p><div class="criterion"><h3>Как доказать результат</h3><p>${esc(s.proof)}</p></div><p class="fine">Артефакт: ${esc(s.artifact)}</p><p><a class="source" href="#skill/${s.topic}">Открыть связанную тему →</a></p><label class="self"><input type="checkbox" data-project="${s.id}" ${state.project[s.id]?'checked':''}> Критерий подтверждён на моём стенде</label></section>`).join('')}</div>
  <aside class="card case-outline"><div class="outline-head"><p class="eyebrow">ПРИЁМКА</p><h2>Доказательства</h2><p id="project-count">${done} из ${projectStages.length} подтверждено тобой</p>${progressBar(done,projectStages.length,'Самопроверка итогового проекта')}</div><div class="outline-foot"><p class="fine">Отметки — самооценка, не автоматическая проверка. Сохрани результаты в своём репозитории без секретов, адресов и рабочих логов.</p>${buttonLink('К журналу','#journal','secondary')}</div></aside></div>`;
 }
@@ -166,7 +175,7 @@ function journal(){
  return head('ЛИЧНОЕ РАБОЧЕЕ МЕСТО','Журнал','Здесь видны ответы, открытые заявки и черновики. Данные не отправляются на сервер. Журнал можно перенести в другой браузер.')+
  `<div class="actions"><button type="button" class="primary" data-export>Скачать журнал JSON</button><button type="button" class="secondary" data-import>Импортировать журнал</button><input id="journal-file" type="file" accept=".json,application/json" hidden></div><p id="journal-status" class="fine" role="status"></p>
  <p class="fine">Импорт добавляет записи. Если два черновика различаются, остаётся местный. Старый банк задач хранит прогресс отдельно.</p>
- ${active.length?active.map(c=>`<section class="card unit journal-entry"><p class="eyebrow">${completed(state,c)} ИЗ ${c.steps.length} ШАГОВ ПРОВЕРЕНО</p><h2>${esc(c.title)}</h2><ul>${c.steps.map((x,i)=>[x,i,state.cases[c.id].steps[i]]).filter(([,i,s])=>s?.note.trim()||s?.selected).map(([s,i,d])=>`<li><a href="${caseLink(c.id,i)}">${esc(s.title)}</a> · ${d.passed?'Ответ верный':d.selected?'Нужна проверка':'Есть черновик'}${d.note.trim()?`<p>${esc(d.note)}</p>`:''}</li>`).join('')}</ul></section>`).join(''):'<p class="empty">Записей пока нет. Открой заявку, чтобы сделать первую запись.</p>'}
+ ${active.length?active.map(c=>`<section class="card unit journal-entry"><p class="eyebrow">${completed(state,c)} ИЗ ${c.steps.length} ШАГОВ ПРОВЕРЕНО</p><h2>${esc(c.title)}</h2><ul>${c.steps.map((x,i)=>[x,i,state.cases[c.id].steps[i]]).filter(([,i,s])=>s?.note.trim()||s?.selected).map(([s,i,d])=>`<li><a href="${caseLink(c.id,i)}">${esc(caseDirections[c.id][i].title)}</a> · ${d.passed?'Ответ верный':d.selected?'Нужна проверка':'Есть черновик'}${d.note.trim()?`<p>${esc(d.note)}</p>`:''}</li>`).join('')}</ul></section>`).join(''):'<p class="empty">Записей пока нет. Открой заявку, чтобы сделать первую запись.</p>'}
  <section class="card unit"><h2>Ответы в темах</h2>${lessonRows.length?`<ul>${lessonRows.map(x=>`<li><a class="source" href="#skill/${x.id}">${esc(x.title)}</a> · ${state.quiz[x.id]===worked[x.id].right?'Верно':'Нужна проверка'}</li>`).join('')}</ul>`:'<p>Пока нет ответов.</p>'}</section>
  <section class="card unit"><h2>Подтверждённая тобой практика</h2>${anySkills.length?`<ul>${anySkills.map(s=>`<li><a class="source" href="#skill/${s.id}">${esc(s.title)}</a></li>`).join('')}</ul>`:'<p>Пока ничего не отмечено. Отметка появляется после самопроверки в теме.</p>'}<p><a class="source" href="#project">Итоговый проект</a>: ${counts.project} из ${projectStages.length} критериев.</p></section>`;
 }

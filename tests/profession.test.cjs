@@ -92,3 +92,19 @@ test('invalid, oversized or wrong-format files are refused before merging', asyn
   }
   assert.throws(()=>parseJournal('a'.repeat(IMPORT_LIMIT+1),model),/большой/);
 });
+
+test('all lessons and case steps expose a concrete task before the explanation', async () => {
+  const {skills,cases}=await content;
+  const {assignments,caseDirections}=await import('../profession/assignments.mjs');
+  assert.deepEqual(Object.keys(assignments).sort(),skills.map(s=>s.id).sort());
+  assert.deepEqual(Object.keys(caseDirections).sort(),cases.map(s=>s.id).sort());
+  for(const s of skills){
+    const t=assignments[s.id];
+    assert.ok(t.title&&t.needs&&t.example&&t.done);
+    assert.ok(t.steps.length>=3&&t.steps.every(x=>typeof x==='string'&&x.trim()));
+  }
+  for(const c of cases){
+    assert.equal(caseDirections[c.id].length,c.steps.length);
+    assert.ok(caseDirections[c.id].every(x=>x.title&&x.doNow&&x.format));
+  }
+});

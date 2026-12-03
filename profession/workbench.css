@@ -184,3 +184,10 @@ dialog::backdrop{background:#000a}
 #journal-status[data-error=true]{border-color:#e49777;color:#ffc4ac}
 @media(max-width:820px){.nav-rail nav{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:500px){.nav-rail nav a{flex-direction:column;justify-content:center;line-height:1.16;font-size:.715rem}}
+.assignment{border-left:3px solid #b47846}
+.assignment strong,.done-when strong{color:#f9e6d3}
+.plain-steps{padding-left:1.32rem;color:var(--text);margin:.55rem 0 .85rem}
+.plain-steps li{padding-left:.15rem}
+.assignment h3{margin-top:.8rem}
+.answer-example{margin:.35rem 0 .8rem}
+.assignment .done-when{margin:.65rem 0 .8rem}
