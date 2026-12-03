@@ -1,4 +1,5 @@
-import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView} from './career.mjs?v=9';
+import {workstationIds,stationFor,stationCommand,stationSave,stationCheck} from './workstations.mjs?v=10';
+import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView} from './career.mjs?v=10';
 import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=9';
 import {tickets,docs,simTools,REPORT_CONF,SCRIPT_PATH} from './sim-data.mjs';
 import {SIM_KEY,blankSim,readSim,activeWorld,createWorld,saveFile,controlService,simRequest,runReport,resolveTicket} from './sim-engine.mjs?v=7';
@@ -16,7 +17,7 @@ let prefs=viewStart();
 try{sim=readSim(localStorage.getItem(SIM_KEY));}catch{canSave=false;}
 const workspaceTools=[['desk','Рабочая смена','monitor'],...simTools.slice(0,2),['academy','Академия','academy'],...simTools.slice(2),['career','Карьера','career'],['profile','Профиль','user']];
 let career=readCareer(null);try{career=readCareer(localStorage.getItem(careerKey));}catch{}
-let careerState={id:null,evidence:false,reference:false,draft:{}};
+let careerState={id:null,evidence:false,reference:false,draft:{},station:{}};
 function saveCareer(){try{localStorage.setItem(careerKey,JSON.stringify(career));}catch{}}
 let academy={id:null,query:'',values:{},result:null,answer:null};
 let study={};try{const p=JSON.parse(localStorage.getItem('praktika-academy-v1')||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))study=p;}catch{}
@@ -58,10 +59,10 @@ function renderSim({focus=false}={}){
  if(!openTabs.includes(tool))openTabs.push(tool);
  const tabs=`<div class="os-tabs" aria-label="Открытые приложения">${openTabs.map(id=>{const [,label,icon]=workspaceTools.find(x=>x[0]===id);return `<div class="os-tab ${id===tool?'active':''}"><a href="#${id}" ${id===tool?'aria-current="page"':''}>${simIcon(icon)}${escSim(label)}</a>${id!=='helpdesk'?`<button data-action="close-tab" data-tab="${id}" aria-label="Закрыть ${escSim(label)}">×</button>`:''}</div>`;}).join('')}</div>`;
  const showCase=caseOpen&&tool!=='helpdesk'&&tool!=='desk'&&tool!=='profile'&&tool!=='career';
- const showTerminal=terminalOpen&&tool!=='shell'&&tool!=='profile';
+ const showTerminal=terminalOpen&&tool!=='shell'&&tool!=='profile'&&tool!=='career';
  const casePane=showCase?`<aside class="os-case"><div class="os-panelbar"><strong>ПЕРЕПИСКА · ${escSim(t.number)}</strong><button data-action="toggle-case" aria-label="Скрыть заявку">×</button></div><div class="os-case-body"><p class="eyebrow">${escSim(t.team)}</p><h2>${escSim(t.subject)}</h2><div class="sender-row"><span class="sender-avatar">${escSim(t.sender.split(' ').map(m=>m[0]).join(''))}</span><strong>${escSim(t.sender)}</strong></div><p class="os-bubble message-text">${escSim(t.body)}</p><button class="secondary attach-link" data-action="attachment">${simIcon('clip')} Вложение</button>${w.closed?`<p class="os-closed">Заявка закрыта</p><p class="message-text">${escSim(w.reply)}</p>`:`<form id="close-form" class="os-reply"><label for="ticket-reply">Ответ сотруднику</label><textarea id="ticket-reply" name="reply" maxlength="5000" placeholder="Напиши ответ…">${escSim(w.reply)}</textarea><button class="primary" type="submit">Ответить и закрыть</button></form>`}<details><summary>Рабочий блокнот</summary><label class="sr-only" for="desk-note">Заметки</label><textarea id="desk-note" maxlength="5000">${escSim(notes[t.id]??'')}</textarea></details><a class="os-link" href="#helpdesk">Открыть полную заявку →</a><a class="os-link" href="#academy">Нужно изучить тему? →</a></div></aside>`:'';
  const terminalPane=showTerminal?`<section class="os-terminal"><div class="os-panelbar"><strong>ТЕРМИНАЛ / LINUX</strong><div><a href="#shell" title="Открыть терминал">↗</a><button data-action="toggle-terminal" aria-label="Свернуть терминал">−</button></div></div>${viewShell(w).slice(viewShell(w).indexOf('</header>')+9)}</section>`:'';
- simMain.innerHTML=tabs+`<div class="os-commandbar"><span>${['profile','career'].includes(tool)?'':escSim(t.number)+' · '+escSim(t.subject)}</span>${learnLink}<button data-action="toggle-terminal" aria-pressed="${terminalOpen}">${simIcon('terminal')} Терминал</button><button data-action="toggle-case" aria-pressed="${caseOpen}">${simIcon('inbox')} Заявка</button></div><div class="os-layout ${showCase?'with-case':''}"><div class="os-center"><section class="os-document">${message+panelFor[tool](w)}</section>${terminalPane}</div>${casePane}</div>`;
+ simMain.innerHTML=tabs+`<div class="os-commandbar"><span>${['profile','career'].includes(tool)?'':escSim(t.number)+' · '+escSim(t.subject)}</span>${learnLink}${tool==='career'?'':`<button data-action="toggle-terminal" aria-pressed="${terminalOpen}">${simIcon('terminal')} Терминал</button><button data-action="toggle-case" aria-pressed="${caseOpen}">${simIcon('inbox')} Заявка</button>`}</div><div class="os-layout ${showCase?'with-case':''}"><div class="os-center"><section class="os-document">${message+panelFor[tool](w)}</section>${terminalPane}</div>${casePane}</div>`;
  if(focus){window.scrollTo(0,0);simMain.focus({preventScroll:true});}
  const output=simMain.querySelector('#terminal-output');
  if(output)output.scrollTop=output.scrollHeight;
@@ -88,7 +89,9 @@ simMain.addEventListener('click',e=>{
   if(sim.active!==next.id){sim.active=next.id;prefs=viewStart();}
   activeWorld(sim);feedback=null;saveSim();go('helpdesk');return;
  }
- if(b.dataset.career){const task=scenarios.find(x=>x.id===b.dataset.career);if(!task||task.rank>rankOf(career))return;careerState={id:task.id,evidence:false,reference:false,draft:{}};feedback=null;renderSim();return;}
+ if(b.dataset.career){const task=scenarios.find(x=>x.id===b.dataset.career);if(!task||task.rank>rankOf(career))return;careerState={id:task.id,evidence:false,reference:false,draft:{},station:{}};feedback=null;renderSim();return;}
+ if(b.dataset.stationMode){careerState.station.mode=b.dataset.stationMode;renderSim();return;}
+ if(b.dataset.stationFile){careerState.station.file=b.dataset.stationFile;delete careerState.station.fileDraft;renderSim();return;}
  if(b.dataset.academy){openLesson(b.dataset.academy);return;}
  if(b.dataset.doc){if(!docs.some(d=>d.id===b.dataset.doc))return;prefs.doc=b.dataset.doc;simMain.querySelector('#doc-results').innerHTML=docResults(prefs);return;}
  if(b.dataset.file){prefs.file=b.dataset.file;feedback=null;renderSim();return;}
@@ -97,6 +100,7 @@ simMain.addEventListener('click',e=>{
   saveSim();flash(x);return;
  }
  switch(b.dataset.action){
+  case 'station-check':{const st=stationFor(career,careerState.id);if(st){careerState.station.result=stationCheck(careerState.id,st);saveCareer();renderSim();}break;}
   case 'career-evidence':careerState.evidence=!careerState.evidence;renderSim();break;
   case 'career-reference':careerState.reference=!careerState.reference;renderSim();break;
   case 'close-tab':{
@@ -139,6 +143,7 @@ simDialog.addEventListener('click',e=>{
 });
 simMain.addEventListener('input',e=>{
  const input=e.target, w=activeWorld(sim);
+ if(input.id==='station-source')careerState.station.fileDraft=input.value;
  if(input.form?.id==='career-form')careerState.draft[input.name]=input.value;
  if(input.id==='desk-note'){notes[w.id]=input.value;try{localStorage.setItem('praktika-desk-notes-v1',JSON.stringify(notes));}catch{};}
  if(input.id==='ticket-reply'){w.reply=input.value;saveSim();}
@@ -168,6 +173,8 @@ simMain.addEventListener('submit',e=>{
  const f=e.target;if(!f.matches('form'))return;e.preventDefault();
  const w=activeWorld(sim),data=new FormData(f);
  switch(f.id){
+  case 'station-command':{const st=stationFor(career,careerState.id);if(st){stationCommand(careerState.id,st,data.get('command'));delete careerState.station.fileDraft;careerState.station.result=null;saveCareer();renderSim();const output=simMain.querySelector('#station-output');if(output)output.scrollTop=output.scrollHeight;simMain.querySelector('#station-input')?.focus();}break;}
+  case 'station-file':{const st=stationFor(career,careerState.id);if(st){const result=stationSave(careerState.id,st,String(data.get('path')),String(data.get('body')));if(result.ok){delete careerState.station.fileDraft;careerState.station.result=null;}saveCareer();flash(result);}break;}
   case 'career-form':{const values=Object.fromEntries(data);const result=completeCase(career,careerState.id,values,values.reply);saveCareer();flash(result);break;}
   case 'academy-search':{academy.query=String(data.get('query')||'').trim();const hits=searchLessons(academy.query);if(!hits.some(x=>x.id===academy.id)){academy.id=null;academy.values={};academy.result=null;academy.answer=null;}renderSim();simMain.querySelector('#academy-query')?.focus();break;}
   case 'academy-lab':{const l=lessons.find(x=>x.id===academy.id);if(!l)break;const values=Object.fromEntries(l.lab.fields.map(([key,label,options])=>[key,options.includes(data.get(key))?data.get(key):options[0]]));academy.values=values;academy.result=l.lab.run(values);recordStudy(l.id,{read:true,lab:true});renderSim();break;}
