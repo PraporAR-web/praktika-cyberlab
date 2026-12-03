@@ -18,7 +18,7 @@ export function liveCommand(w,input){
  if(w.phase===liveCases.length)return 'Кампания завершена.';
  let out='Команда не реализована. Введи help.';
  if(c==='clear'){w.history=[];return ''}
- if(c==='help')out='nslookup portal.office.test\ncurl http://portal.office.test[/docs]\nsystemctl status|start|stop|restart catalog\n df -h · du -sh /data/*\ndnsctl set portal.office.test IP\ncachectl trim GB · cachectl clear\nbackupctl status · backupctl schedule HOURS · backupctl enable · backupctl disable · backupctl run\npolicyctl show · policyctl set internal|all\nportalctl test office|guest read|save\ncat /etc/office/policy.txt';
+ if(c==='help')out='nslookup portal.office.test\ncurl http://portal.office.test[/docs]\nsystemctl status|start|stop|restart catalog\n df -h · du -sh /data/*\ndnsctl set portal.office.test IP\ncachectl trim GB · cachectl clear\nbackupctl status · backupctl schedule HOURS · backupctl enable · backupctl disable · backupctl run\npolicyctl show · policyctl set internal|all\nportalctl test office|guest home|read|save\ncat /etc/office/policy.txt';
  else if(c==='cat /etc/office/policy.txt')out=docs;
  else if(c==='nslookup portal.office.test'||c==='dig portal.office.test')out='portal.office.test → '+v.dns;
  else if(c==='curl http://portal.office.test'||c==='curl http://portal.office.test/')out=portalStatus(v,'office','home');
@@ -37,7 +37,7 @@ export function liveCommand(w,input){
   else if((m=c.match(/^cachectl trim (\d+)$/))){const n=Number(m[1]);if(n<=v.cache){v.cache=n;out='Кеш: '+n+' ГБ'}else out='Нельзя увеличить кеш командой очистки.'}
   else if((m=c.match(/^backupctl schedule (\d+)$/))){const n=Number(m[1]);if(n>=1&&n<=168){v.interval=n;out='Интервал обновлён.'}else out='Допустимый интервал: 1–168 ч.'}
   else if((m=c.match(/^policyctl set (internal|all)$/))){v.network=m[1];out='Политика применена.'}
-  else if((m=c.match(/^portalctl test (office|guest) (read|save)$/)))out=portalStatus(v,m[1],m[2]);
+  else if((m=c.match(/^portalctl test (office|guest) (home|read|save)$/)))out=portalStatus(v,m[1],m[2]);
  }
  return log(w,c,out);
 }
