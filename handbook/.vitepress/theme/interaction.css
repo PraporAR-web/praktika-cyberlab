@@ -1,0 +1,13 @@
+/* VitePress default theme controls navigation, surfaces, colors and typography. */
+.practice-controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.practice-controls a,.practice-controls button,.answer-choice{border:1px solid var(--vp-c-divider);border-radius:8px;min-height:44px;padding:8px 12px;color:var(--vp-c-text-1);background:var(--vp-c-bg-soft)}
+.practice-controls a:focus-visible,.practice-controls button:focus-visible,.answer-choice:focus-visible,.case-draft:focus-visible{outline:2px solid var(--vp-c-brand-1);outline-offset:3px}
+.practice-controls a:hover,.practice-controls button:hover,.answer-choice:hover{border-color:var(--vp-c-brand-1)}
+.practice-controls [aria-current=step],.answer-choice[aria-pressed=true]{border-color:var(--vp-c-brand-1);background:var(--vp-c-brand-soft)}
+.answer-grid{display:grid;gap:8px;margin:12px 0}
+.answer-choice{text-align:left}
+.case-draft{width:100%;min-height:112px;padding:10px 12px;border:1px solid var(--vp-c-divider);background:var(--vp-c-bg-soft);color:var(--vp-c-text-1);border-radius:8px;resize:vertical}
+.practice-caption{color:var(--vp-c-text-2);font-size:.875rem}
+.practice-error{color:var(--vp-c-danger-1)}
+.case-draft-label{display:block;font-weight:600;margin:18px 0 6px}
+.practice-evidence{white-space:pre-wrap;overflow-wrap:anywhere}
