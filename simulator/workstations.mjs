@@ -147,6 +147,53 @@ Object.assign(models,{
  inspect:s=>'Каталог: '+s.path+'\nРоль: '+s.role+'\nЗагрузка проекта: '+(s.role==='admin'||s.role==='uploader'&&s.path==='/exchange/project'?'разрешена':'запрещена')+'\nЧужие документы: '+(s.role==='admin'?'доступны':'недоступны')}
 });
 
+Object.assign(models,{
+'proxy-502':{
+ initial:{backend:8101,proxy:8100,active:8100,running:true},host:'web-01',docs:'Прокси принимает запросы на 80. Backend приложения слушает 8101. Учебный файл /etc/nginx/upstream.conf содержит строку proxy_pass http://127.0.0.1:PORT;. Изменение вступает в силу после nginx -s reload. nginx -t проверяет синтаксис, не доступность backend.',
+ files:{'/etc/nginx/upstream.conf':s=>'proxy_pass http://127.0.0.1:'+s.proxy+';\n','/var/log/nginx/error.log':s=>s.active===s.backend&&s.running?'upstream available':'connect() failed: upstream 127.0.0.1:'+s.active},
+ writable:['/etc/nginx/upstream.conf'],
+ write:(s,p,b)=>{if(p!=='/etc/nginx/upstream.conf')return false;const m=b.trim().match(/^proxy_pass\s+http:\/\/127\.0\.0\.1:(\d+);$/);if(!m||Number(m[1])<1||Number(m[1])>65535)throw Error('Неверная директива proxy_pass.');s.proxy=Number(m[1]);return true},
+ commands:['ss -ltn','curl http://localhost','curl http://127.0.0.1:8101','nginx -t','nginx -s reload','systemctl restart nginx'],
+ exec:(s,c)=>{if(c==='ss -ltn')return 'LISTEN 0.0.0.0:80\nLISTEN 127.0.0.1:'+s.backend;if(c==='curl http://localhost')return s.running&&s.active===s.backend?'HTTP 200 OK':'HTTP 502 Bad Gateway';if(c==='curl http://127.0.0.1:8101')return 'HTTP 200 OK';if(/^(?:sudo )?nginx -t$/.test(c))return 'configuration syntax is ok';if(/^(?:sudo )?(?:nginx -s reload|systemctl (?:restart|reload) nginx)$/.test(c)){s.active=s.proxy;s.running=true;return 'Конфигурация применена.'}},
+ inspect:s=>'Прокси: '+s.active+'\nBackend: '+s.backend+'\nHTTP: '+(s.running&&s.active===s.backend?'200':'502')},
+'firewall-port':{
+ initial:{ssh:true,web:false,other:false},host:'edge-01',docs:'Входящий TCP 443 необходим для сайта. TCP 22 используется администраторами. Политика по умолчанию deny. В учебной модели ufw allow/deny PORT/tcp меняет правила для портов 22, 443 и 8080.',
+ files:{'/etc/firewall/policy.txt':()=> 'default incoming deny\n22/tcp management\n443/tcp public web\n8080/tcp internal only'},
+ commands:['ufw status','ufw allow 443/tcp','ufw deny 8080/tcp','curl https://portal.office.test'],
+ exec:(s,c)=>{if(/^(?:sudo )?ufw status$/.test(c))return 'Default: deny\n22/tcp '+(s.ssh?'ALLOW':'DENY')+'\n443/tcp '+(s.web?'ALLOW':'DENY')+'\n8080/tcp '+(s.other?'ALLOW':'DENY');const m=c.match(/^(?:sudo )?ufw (allow|deny|delete allow) (22|443|8080)(?:\/tcp)?$/);if(m){s[{'22':'ssh','443':'web','8080':'other'}[m[2]]]=m[1]==='allow';return 'Правило обновлено.'}if(c==='curl https://portal.office.test')return s.web?'HTTP 200 OK':'Connection timed out'},
+ inspect:s=>'HTTPS: '+(s.web?'доступен':'заблокирован')+'\nSSH: '+(s.ssh?'сохранён':'потерян')+'\nВнутренний порт: '+(s.other?'открыт':'защищён')},
+'log-rotation':{
+ initial:{days:30,rotate:'off',used:18},host:'logs-01',docs:'Требуется хранить журналы не менее 7 и не более 14 дней в этой модели. logrotate конфиг /etc/logrotate.d/office: daily и rotate N. logrotate -f применяет ротацию. Исходный журнал остаётся доступен.',
+ files:{'/etc/logrotate.d/office':s=>'/var/log/office.log {\n daily\n rotate '+s.days+'\n}\n','/var/log/office.log':()=> '09:00 INFO application started'},
+ writable:['/etc/logrotate.d/office'],
+ write:(s,p,b)=>{if(p!=='/etc/logrotate.d/office')return false;const m=b.match(/^\s*rotate\s+(\d+)\s*$/m);if(!m||!/\bdaily\b/.test(b)||Number(m[1])>365)throw Error('Ожидается daily и rotate N.');s.days=Number(m[1]);s.rotate='off';return true},
+ commands:['du -sh /var/log','cat /etc/logrotate.d/office','logrotate -d /etc/logrotate.d/office','logrotate -f /etc/logrotate.d/office'],
+ exec:(s,c)=>{if(c==='du -sh /var/log')return s.used+'G /var/log';if(c==='logrotate -d /etc/logrotate.d/office')return 'Проверка: ежедневная ротация, '+s.days+' копий';if(/^(?:sudo )?logrotate -f \/etc\/logrotate\.d\/office$/.test(c)){s.rotate='on';s.used=Math.min(18,s.days);return 'Ротация выполнена.'}},
+ inspect:s=>'Хранение: '+s.days+' дней\nРотация: '+s.rotate+'\nЗанято: '+s.used+' ГБ'},
+'cron-backup':{
+ initial:{schedule:'0 3 * * 0',enabled:false,backup:false},host:'backup-02',docs:'Задача backupctl run создаёт резервную копию. Требование: ежедневно в 02:00–04:00. Учебный crontab доступен как /etc/office/backup.cron: пять полей времени и команда backupctl run. Сохранение расписания включает его.',
+ files:{'/etc/office/backup.cron':s=>s.schedule+' backupctl run\n'},
+ write:(s,p,b)=>{if(p!=='/etc/office/backup.cron')return false;const m=b.trim().match(/^([0-5]?\d) ([0-2]?\d) (\*|\d+) (\*|\d+) (\*|\d+) backupctl run$/);if(!m||Number(m[2])>23)throw Error('Некорректное расписание cron.');s.schedule=m.slice(1).join(' ');s.enabled=true;return true},
+ commands:['crontab -l','backupctl run','backupctl status'],
+ exec:(s,c)=>{if(c==='crontab -l')return s.enabled?s.schedule+' backupctl run':'no active crontab';if(c==='backupctl run'){s.backup=true;return 'Резервная копия создана.'}if(c==='backupctl status')return s.backup?'Последняя копия успешна':'Новой копии нет'},
+ inspect:s=>'Расписание: '+(s.enabled?s.schedule:'не активно')+'\nКопия: '+(s.backup?'есть':'нет')},
+'git-conflict':{
+ initial:{config:'<<<<<<< HEAD\nport=9000\n=======\nport=9100\n>>>>>>> feature\nmode=production',merged:false},host:'dev-03',docs:'Ветка feature переносит приложение на 9100, режим production необходимо сохранить. Файл config.ini содержит конфликт. После ручного объединения git add config.ini отмечает его разрешённым. git status показывает текущее состояние.',
+ files:{'config.ini':s=>s.config},
+ write:(s,p,b)=>{if(p!=='config.ini')return false;s.config=b;s.merged=false;return true},
+ commands:['git status','git diff','git add config.ini'],
+ exec:(s,c)=>{if(c==='git status')return s.merged?'All conflicts fixed.':'Unmerged paths: config.ini';if(c==='git diff')return s.config;if(c==='git add config.ini'){if(/<<<<<<<|=======|>>>>>>>/.test(s.config))return 'Конфликтные маркеры остались.';s.merged=true;return 'Файл отмечен разрешённым.'}},
+ inspect:s=>'Конфликт: '+(s.merged?'отмечен разрешённым':'не разрешён')+'\n'+s.config},
+'api-token':{
+ initial:{token:'old',revoked:false,secretInLog:true},host:'api-01',docs:'Секреты в учебной модели условные. Токен old попал в журнал. Учебная команда tokenctl issue создаёт новый токен, tokenctl revoke old отзывает прежний, logctl redact token удаляет секрет из доступной копии журнала без удаления событий. Клиент читает /etc/client/auth.json.',
+ files:{'/etc/client/auth.json':s=>JSON.stringify({token:s.token},null,2),'/var/log/client.log':s=>'09:02 INFO request token='+(s.secretInLog?'old':'[REDACTED]')},
+ writable:['/etc/client/auth.json'],
+ write:(s,p,b)=>{if(p!=='/etc/client/auth.json')return false;const x=JSON.parse(b);if(!['old','new'].includes(x.token))throw Error('Неизвестный учебный токен.');s.token=x.token;return true},
+ commands:['tokenctl status','tokenctl issue','tokenctl revoke old','logctl redact token','clientctl check'],
+ exec:(s,c)=>{if(c==='tokenctl status')return 'old: '+(s.revoked?'revoked':'active')+'\nnew: '+(s.issued?'active':'not issued');if(c==='tokenctl issue'){s.issued=true;return 'Выдан условный токен new.'}if(c==='tokenctl revoke old'){s.revoked=true;return 'Старый токен отозван.'}if(c==='logctl redact token'){s.secretInLog=false;return 'Секрет скрыт, событие сохранено.'}if(c==='clientctl check')return (s.token==='new'&&s.issued||s.token==='old'&&!s.revoked)?'HTTP 200':'HTTP 401'},
+ inspect:s=>'Клиент: '+s.token+'\nНовый токен: '+(s.issued?'выдан':'нет')+'\nСтарый токен: '+(s.revoked?'отозван':'действует')+'\nСекрет в журнале: '+(s.secretInLog?'есть':'скрыт')}
+});
+
 function ipv4(x){return typeof x==='string'&&/^\d{1,3}(?:\.\d{1,3}){3}$/.test(x)&&x.split('.').every(n=>Number(n)<=255)}
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const workstationIds=Object.keys(models);
