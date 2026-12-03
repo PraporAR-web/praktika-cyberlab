@@ -22,7 +22,7 @@ function home() {
     <h1>Понимай, что<br>ты <em>делаешь.</em></h1>
     <p class="lede">От первой команды в Fedora до своей утилиты и страницы статуса. Один урок — одна идея, рабочий пример и небольшая задача.</p>
     <div class="actions"><a class="primary" href="#linux/1">Начать с Linux <span aria-hidden="true">→</span></a><a class="secondary" href="#tracks">Выбрать направление</a></div></div>
-    <aside class="card session" aria-label="Первое занятие"><p class="eyebrow">ПЕРВОЕ ЗАНЯТИЕ</p><p class="terminal" aria-hidden="true">$ pwd<span>_</span></p><h2>Где я в терминале?</h2><p>Разберёшься, что такое текущая папка, как увидеть её путь и как вернуться домой.</p><div class="tags">${tag('≈ 8 минут')}${tag('Без установки')}</div></aside>
+    <aside class="card session" aria-label="Первое занятие"><p class="eyebrow">ПЕРВОЕ ЗАНЯТИЕ</p><p class="terminal" aria-hidden="true">$ pwd<span>_</span></p><h2>Где я в терминале?</h2><p>Разберёшься, что такое текущая папка, как увидеть её путь и как вернуться домой.</p><div class="tags">${tag('Без установки')}</div></aside>
   </section>
   <section id="tracks" class="tracks" tabindex="-1" aria-labelledby="track-heading"><div class="section-head"><div><p class="eyebrow">ТВОЙ МАРШРУТ</p><h2 id="track-heading">Четыре направления</h2></div><p>${count} вводных уроков. Можно начать с любого трека.</p></div>
     <div class="track-grid">${tracks.map(t => `<a class="card track" href="#${t.id}/1"><div class="track-top"><span class="glyph" aria-hidden="true">${esc(t.mark)}</span>${tag(t.level)}</div><h3>${esc(t.name)}</h3><p>${esc(t.summary)}</p><span class="link-note">${t.lessons.length} урока <span aria-hidden="true">↗</span></span></a>`).join('')}</div>
@@ -42,7 +42,7 @@ function lessonView(t, i) {
   const choices = order.slice(shift).concat(order.slice(0,shift));
   return `<div class="lesson-layout">${outline(t,i)}<article class="lesson">
   <p class="eyebrow">УРОК ${i+1} ИЗ ${t.lessons.length} / ${esc(t.name)}</p>
-  <h1>${esc(l.title)}</h1><p class="lede">${esc(l.goal)}</p><div class="tags">${tag('≈ '+l.minutes+' минут')}${tag('С нуля')}</div>
+  <h1>${esc(l.title)}</h1><p class="lede">${esc(l.goal)}</p><div class="tags">${tag('С нуля')}</div>
   <section class="card unit"><p class="eyebrow">01 / РАЗБОР</p><h2>Как это работает</h2><p>${esc(l.explain)}</p>
   <div class="code-frame"><div><span>РАБОЧИЙ ПРИМЕР</span><button type="button" class="quiet" id="copy-example">Копировать</button></div><pre><code id="example">${esc(l.example)}</code></pre></div><ul class="explained">${l.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></section>
   <section class="card unit"><p class="eyebrow">02 / ПРОВЕРЬ СЕБЯ</p><h2 id="question">${esc(l.question)}</h2>

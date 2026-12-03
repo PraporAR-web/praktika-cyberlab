@@ -1,21 +1,18 @@
 <!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101813">
-  <meta name="description" content="Интерактивный учебник по Linux, Python, C++ и HTML. Понятные объяснения, примеры и практика без дедлайнов.">
-  <title>PRAKTIKA | Учебник</title>
-  <link rel="stylesheet" href="tutor/tutor.css?v=1">
-</head>
-<body>
-  <a class="skip" href="#content">Перейти к уроку</a>
-  <header class="top">
-    <a class="brand" href="#start" aria-label="PRAKTIKA, главная"><span aria-hidden="true">&gt;_</span>PRAKTIKA</a>
-    <nav aria-label="Разделы"><a href="#start">Учебник</a><a href="practice.html">Практикум ↗</a></nav>
-  </header>
-  <main id="content" tabindex="-1"></main>
-  <footer><span>PRAKTIKA / УЧЕБНАЯ ЛАБОРАТОРИЯ</span><span>В своём темпе. Без дедлайнов.</span></footer>
-  <script type="module" src="tutor/tutor.mjs?v=1"></script>
-</body>
-</html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#172d28"><meta name="description" content="PRAKTIKA: профессия инженера информационных систем, рабочие кейсы с разбором и личный журнал.">
+<title>PRAKTIKA | Инженерная мастерская</title><link rel="stylesheet" href="profession/workbench.css?v=1">
+</head><body>
+<a class="skip" href="#content">Перейти к содержанию</a>
+<div class="shell">
+<aside class="nav-rail">
+ <a href="#desk" class="brand"><span class="brand-icon" aria-hidden="true">P.</span><span>PRAKTIKA<small>ИНЖЕНЕРНАЯ МАСТЕРСКАЯ</small></span></a>
+ <nav aria-label="Разделы"><a data-tab="desk" href="#desk"><span aria-hidden="true">01</span> Рабочий стол</a><a data-tab="map" href="#map"><span aria-hidden="true">02</span> Карта профессии</a><a data-tab="cases" href="#cases"><span aria-hidden="true">03</span> Тренажёр</a><a data-tab="journal" href="#journal"><span aria-hidden="true">04</span> Журнал</a></nav>
+ <div class="rail-foot"><a href="basics.html">Вводные уроки <span aria-hidden="true">→</span></a><a href="practice.html">Банк задач <span aria-hidden="true">→</span></a><p>Разработка / эксплуатация / защита</p></div>
+</aside>
+<div class="workspace"><header class="topbar"><p>ЛАБОРАТОРИЯ ИНФОРМАЦИОННЫХ СИСТЕМ</p><span id="save-status" class="save-status" role="status">Локальный прогресс</span></header><main id="content" tabindex="-1"></main><footer>PRAKTIKA / Учебные данные и собственные стенды</footer></div>
+</div>
+<noscript><p class="noscript">Для мастерской нужен JavaScript. <a href="practice.html">Открыть банк задач</a>.</p></noscript>
+<script type="module" src="profession/workbench.mjs?v=1"></script>
+</body></html>
