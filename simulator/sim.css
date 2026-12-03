@@ -220,3 +220,9 @@
 .academy-progress>div{display:flex;align-items:center;justify-content:space-between;gap:.6rem;border-bottom:1px solid var(--line-soft);padding:.35rem 0}.academy-progress span{font-size:.8rem;color:var(--muted)}
 @media(max-width:1250px){.os-layout.with-case .academy-grid{grid-template-columns:1fr}.os-layout.with-case .academy-index{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));max-height:210px;overflow:auto}}
 @media(max-width:650px){.academy-grid{grid-template-columns:1fr}.academy-index{max-height:230px;overflow:auto;grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Career workspace */
+.career-layout{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:1rem;align-items:start}
+.career-nav{padding:.5rem;display:grid;gap:.45rem}.career-nav details{background:transparent;padding:0 .55rem}.career-nav summary{font-size:.84rem;min-height:38px}.career-nav .doc-link{display:block;width:100%;margin-bottom:.2rem;font-size:.81rem}.career-nav button:disabled{opacity:.42}
+.career-case{padding:clamp(1rem,2vw,1.5rem);max-width:950px}.career-case h2{margin-bottom:1rem}.career-case .message-text{padding:.8rem;background:var(--raised);border-radius:8px}.career-case .actions{margin:1rem 0}.career-case form{display:grid;gap:.65rem;max-width:650px;margin-top:1.2rem}.career-case form h3{margin:0}.career-case form label{margin:0;font-size:.85rem}.career-case form input{width:100%}.career-case form textarea{min-height:115px}.career-case form button{justify-self:start}.career-case .criterion{white-space:pre-wrap;line-height:1.6}
+@media(max-width:750px){.career-layout{grid-template-columns:1fr}.career-nav{max-height:300px;overflow:auto}}
