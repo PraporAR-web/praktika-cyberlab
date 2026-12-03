@@ -1,6 +1,7 @@
-import {workstationIds,stationFor,stationCommand,stationSave,stationCheck,createStation} from './workstations.mjs?v=12';
-import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView,skillProgress} from './career.mjs?v=12';
-import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=9';
+import {companyView} from './company.mjs?v=13';
+import {workstationIds,stationFor,stationCommand,stationSave,stationCheck,createStation} from './workstations.mjs?v=13';
+import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView,skillProgress} from './career.mjs?v=13';
+import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=13';
 import {tickets,docs,simTools,REPORT_CONF,SCRIPT_PATH} from './sim-data.mjs';
 import {SIM_KEY,blankSim,readSim,activeWorld,createWorld,saveFile,controlService,simRequest,runReport,resolveTicket} from './sim-engine.mjs?v=7';
 import {execSimShell,simHelp} from './sim-shell.mjs';
@@ -15,14 +16,14 @@ let sim=blankSim(), canSave=true, feedback=null;
 const viewStart=()=>({level:'all',doc:null,docQuery:'',file:REPORT_CONF,logService:'all',logLevel:'all',drafts:{},actor:null,urlDraft:null,shellIndex:null});
 let prefs=viewStart();
 try{sim=readSim(localStorage.getItem(SIM_KEY));}catch{canSave=false;}
-const workspaceTools=[['desk','Рабочая смена','monitor'],...simTools.slice(0,2),['academy','Академия','academy'],...simTools.slice(2),['career','Карьера','career'],['profile','Профиль','user']];
-let career=readCareer(null);try{career=readCareer(localStorage.getItem(careerKey));}catch{}
+const workspaceTools=[['desk','Рабочая смена','monitor'],...simTools.slice(0,2),['academy','Академия','academy'],...simTools.slice(2),['career','Карьера','career'],['company','Компания','server'],['profile','Профиль','user']];
+let career=readCareer(null);try{career=readCareer(localStorage.getItem(careerKey));localStorage.setItem(careerKey,JSON.stringify(career));}catch{}
 let careerState={id:null,evidence:false,reference:false,draft:{},station:{}};
 function saveCareer(){try{localStorage.setItem(careerKey,JSON.stringify(career));}catch{}}
 let academy={id:null,query:'',values:{},result:null,answer:null};
 let study={};try{const p=JSON.parse(localStorage.getItem('praktika-academy-v1')||'{}');if(p&&typeof p==='object'&&!Array.isArray(p))study=p;}catch{}
 function recordStudy(id,patch){study[id]={...study[id],...patch};try{localStorage.setItem('praktika-academy-v1',JSON.stringify(study));}catch{}}
-function openLesson(id){if(!lessons.some(x=>x.id===id))return;academy={id,query:'',values:{},result:null,answer:null};recordStudy(id,{read:true});feedback=null;go('academy');}
+function openLesson(id){if(!lessons.some(x=>x.id===id))return;academy={id,query:'',values:{},result:null,answer:null,returnTo:toolName()==='career'?'career':academy.returnTo||'helpdesk'};recordStudy(id,{read:true});feedback=null;go('academy');}
 let notes={};try{notes=JSON.parse(localStorage.getItem('praktika-desk-notes-v1')||'{}')||{};}catch{}
 const toolName=()=>{
  const raw=location.hash.slice(1);
@@ -41,7 +42,7 @@ function profileView(w){
  return `<header class="page-head"><h1>Профиль специалиста</h1><p class="lede">Твой карьерный прогресс в учебной компании.</p></header><section class="card sim-panel"><h2>${rank}</h2><p>Закрыто заявок прежнего стенда: ${done} / ${tickets.length}</p><p>Карьерных сценариев: ${scenarios.filter(x=>career.cases[x.id]?.closed).length} / ${scenarios.length}</p><a class="primary" href="#career">Открыть карьеру</a><progress value="${done}" max="${tickets.length}"></progress><p>Осталось обращений: ${tickets.length-done}</p></section><section class="card sim-panel profile-resources"><h2>Практические навыки</h2><p class="fine">Закрытые сценарии показывают охват программы. Отдельно учитываются решения, подтверждённые состоянием интерактивного стенда; прежние результаты сохраняются без пересчёта.</p><div class="academy-progress">${skillProgress(career).map(x=>`<div><div><strong>${escSim(x.skill)}</strong><p class="fine">На стенде: ${x.practical}</p></div><div><progress value="${x.done}" max="${x.total}" aria-label="${escSim(x.skill)}"></progress><span>${x.done}/${x.total}</span></div></div>`).join('')}</div></section><section class="card sim-panel profile-resources"><h2>Учебные материалы</h2><div class="actions"><a class="primary" href="#academy">Академия</a><a class="secondary" href="learn.html">Справочник</a><a class="secondary" href="practice.html">Банк задач</a></div></section><section class="card sim-panel profile-resources"><h2>База знаний</h2><p class="fine">«Применено» означает, что тема изучена и связанная заявка закрыта, а не независимую проверку квалификации.</p><div class="academy-progress">${lessons.map(l=>`<div><button class="doc-link" data-academy="${l.id}">${escSim(l.title)}</button><span>${escSim(statusFor(l.id,study,sim.worlds))}</span></div>`).join('')}</div></section>`;
 }
 function deskView(w){return viewHelpdesk(sim,w,prefs);}
-const panelFor={desk:deskView,profile:profileView,academy:()=>viewAcademy(academy,study,sim.worlds),career:()=>careerView(career,careerState),
+const panelFor={desk:deskView,profile:profileView,academy:()=>viewAcademy(academy,study,sim.worlds),career:()=>careerView(career,careerState),company:()=>companyView(career,scenarios,rankOf(career)),
  helpdesk:w=>viewHelpdesk(sim,w,prefs),docs:()=>viewDocs(prefs),shell:w=>viewShell(w),
  files:w=>viewFiles(w,prefs),servers:w=>viewServers(w),logs:w=>viewLogs(w,prefs),
  editor:w=>viewEditor(w,prefs),browser:w=>viewBrowser(w,prefs)
@@ -58,11 +59,11 @@ function renderSim({focus=false}={}){
  const message=feedback?`<p class="sim-notice ${feedback.ok?'':'is-error'}" role="status">${escSim(feedback.text)}</p>`:'';
  if(!openTabs.includes(tool))openTabs.push(tool);
  const tabs=`<div class="os-tabs" aria-label="Открытые приложения">${openTabs.map(id=>{const [,label,icon]=workspaceTools.find(x=>x[0]===id);return `<div class="os-tab ${id===tool?'active':''}"><a href="#${id}" ${id===tool?'aria-current="page"':''}>${simIcon(icon)}${escSim(label)}</a>${id!=='helpdesk'?`<button data-action="close-tab" data-tab="${id}" aria-label="Закрыть ${escSim(label)}">×</button>`:''}</div>`;}).join('')}</div>`;
- const showCase=caseOpen&&tool!=='helpdesk'&&tool!=='desk'&&tool!=='profile'&&tool!=='career';
- const showTerminal=terminalOpen&&tool!=='shell'&&tool!=='profile'&&tool!=='career';
+ const showCase=caseOpen&&tool!=='helpdesk'&&tool!=='desk'&&tool!=='profile'&&tool!=='career'&&tool!=='company';
+ const showTerminal=terminalOpen&&tool!=='shell'&&tool!=='profile'&&tool!=='career'&&tool!=='company';
  const casePane=showCase?`<aside class="os-case"><div class="os-panelbar"><strong>ПЕРЕПИСКА · ${escSim(t.number)}</strong><button data-action="toggle-case" aria-label="Скрыть заявку">×</button></div><div class="os-case-body"><p class="eyebrow">${escSim(t.team)}</p><h2>${escSim(t.subject)}</h2><div class="sender-row"><span class="sender-avatar">${escSim(t.sender.split(' ').map(m=>m[0]).join(''))}</span><strong>${escSim(t.sender)}</strong></div><p class="os-bubble message-text">${escSim(t.body)}</p><button class="secondary attach-link" data-action="attachment">${simIcon('clip')} Вложение</button>${w.closed?`<p class="os-closed">Заявка закрыта</p><p class="message-text">${escSim(w.reply)}</p>`:`<form id="close-form" class="os-reply"><label for="ticket-reply">Ответ сотруднику</label><textarea id="ticket-reply" name="reply" maxlength="5000" placeholder="Напиши ответ…">${escSim(w.reply)}</textarea><button class="primary" type="submit">Ответить и закрыть</button></form>`}<details><summary>Рабочий блокнот</summary><label class="sr-only" for="desk-note">Заметки</label><textarea id="desk-note" maxlength="5000">${escSim(notes[t.id]??'')}</textarea></details><a class="os-link" href="#helpdesk">Открыть полную заявку →</a><a class="os-link" href="#academy">Нужно изучить тему? →</a></div></aside>`:'';
  const terminalPane=showTerminal?`<section class="os-terminal"><div class="os-panelbar"><strong>ТЕРМИНАЛ / LINUX</strong><div><a href="#shell" title="Открыть терминал">↗</a><button data-action="toggle-terminal" aria-label="Свернуть терминал">−</button></div></div>${viewShell(w).slice(viewShell(w).indexOf('</header>')+9)}</section>`:'';
- simMain.innerHTML=tabs+`<div class="os-commandbar"><span>${['profile','career'].includes(tool)?'':escSim(t.number)+' · '+escSim(t.subject)}</span>${learnLink}${tool==='career'?'':`<button data-action="toggle-terminal" aria-pressed="${terminalOpen}">${simIcon('terminal')} Терминал</button><button data-action="toggle-case" aria-pressed="${caseOpen}">${simIcon('inbox')} Заявка</button>`}</div><div class="os-layout ${showCase?'with-case':''}"><div class="os-center"><section class="os-document">${message+panelFor[tool](w)}</section>${terminalPane}</div>${casePane}</div>`;
+ simMain.innerHTML=tabs+`<div class="os-commandbar"><span>${['profile','career','company'].includes(tool)?'':escSim(t.number)+' · '+escSim(t.subject)}</span>${learnLink}${['career','company'].includes(tool)?'':`<button data-action="toggle-terminal" aria-pressed="${terminalOpen}">${simIcon('terminal')} Терминал</button><button data-action="toggle-case" aria-pressed="${caseOpen}">${simIcon('inbox')} Заявка</button>`}</div><div class="os-layout ${showCase?'with-case':''}"><div class="os-center"><section class="os-document">${message+panelFor[tool](w)}</section>${terminalPane}</div>${casePane}</div>`;
  if(focus){window.scrollTo(0,0);simMain.focus({preventScroll:true});}
  const output=simMain.querySelector('#terminal-output');
  if(output)output.scrollTop=output.scrollHeight;
@@ -89,7 +90,7 @@ simMain.addEventListener('click',e=>{
   if(sim.active!==next.id){sim.active=next.id;prefs=viewStart();}
   activeWorld(sim);feedback=null;saveSim();go('helpdesk');return;
  }
- if(b.dataset.career){const task=scenarios.find(x=>x.id===b.dataset.career);if(!task||task.rank>rankOf(career))return;careerState={id:task.id,evidence:false,reference:false,draft:{},station:{}};feedback=null;renderSim();return;}
+ if(b.dataset.career||b.dataset.companyCase){const task=scenarios.find(x=>x.id===(b.dataset.career||b.dataset.companyCase));if(!task||task.rank>rankOf(career))return;careerState={id:task.id,evidence:false,reference:false,draft:{},station:{}};feedback=null;go('career');return;}
  if(b.dataset.stationMode){careerState.station.mode=b.dataset.stationMode;renderSim();return;}
  if(b.dataset.stationFile){careerState.station.file=b.dataset.stationFile;delete careerState.station.fileDraft;renderSim();return;}
  if(b.dataset.academy){openLesson(b.dataset.academy);return;}
