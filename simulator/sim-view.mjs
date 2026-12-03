@@ -7,6 +7,7 @@ const se=escSim;
 const simHead=(k,h,p)=>`<header class="page-head sim-head"><p class="eyebrow">${se(k)}</p><h1>${se(h)}</h1>${p?`<p class="lede">${se(p)}</p>`:''}</header>`;
 const simPill=(s,cl='')=>`<span class="tag ${cl}">${se(s)}</span>`;
 const iconsSim={
+ career:'<path d="M4 20h16M6 17v-4h3v4m2 0V9h3v8m2 0V4h3v13"/>',
  academy:'<path d="m2 8 10-5 10 5-10 5L2 8zm4 2v7c4 3 8 3 12 0v-7m4-2v8"/>',
  user:'<circle cx="12" cy="8" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',
  inbox:'<path d="M4 5h16l2 9v5H2v-5l2-9Zm-2 9h6l2 2h4l2-2h6"/>',
