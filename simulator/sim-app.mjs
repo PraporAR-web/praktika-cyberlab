@@ -2,7 +2,7 @@ import {liveFor,liveView,liveCommand,saveLiveConfig,finishLive} from './company-
 import {companyView} from './company.mjs?v=13';
 import {workstationIds,stationFor,stationCommand,stationSave,stationCheck,createStation} from './workstations.mjs?v=13';
 import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView,skillProgress} from './career.mjs?v=14';
-import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=13';
+import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=14';
 import {tickets,docs,simTools,REPORT_CONF,SCRIPT_PATH} from './sim-data.mjs';
 import {SIM_KEY,blankSim,readSim,activeWorld,createWorld,saveFile,controlService,simRequest,runReport,resolveTicket} from './sim-engine.mjs?v=7';
 import {execSimShell,simHelp} from './sim-shell.mjs';
@@ -44,7 +44,7 @@ function profileView(w){
  return `<header class="page-head"><h1>Профиль специалиста</h1><p class="lede">Твой карьерный прогресс в учебной компании.</p></header><section class="card sim-panel"><h2>${rank}</h2><p>Закрыто заявок прежнего стенда: ${done} / ${tickets.length}</p><p>Карьерных сценариев: ${scenarios.filter(x=>career.cases[x.id]?.closed).length} / ${scenarios.length}</p><a class="primary" href="#career">Открыть карьеру</a><progress value="${done}" max="${tickets.length}"></progress><p>Осталось обращений: ${tickets.length-done}</p></section><section class="card sim-panel profile-resources"><h2>Практические навыки</h2><p class="fine">Закрытые сценарии показывают охват программы. Отдельно учитываются решения, подтверждённые состоянием интерактивного стенда; прежние результаты сохраняются без пересчёта.</p><div class="academy-progress">${skillProgress(career).map(x=>`<div><div><strong>${escSim(x.skill)}</strong><p class="fine">На стенде: ${x.practical}</p></div><div><progress value="${x.done}" max="${x.total}" aria-label="${escSim(x.skill)}"></progress><span>${x.done}/${x.total}</span></div></div>`).join('')}</div></section><section class="card sim-panel profile-resources"><h2>Учебные материалы</h2><div class="actions"><a class="primary" href="#academy">Академия</a><a class="secondary" href="learn.html">Справочник</a><a class="secondary" href="practice.html">Банк задач</a></div></section><section class="card sim-panel profile-resources"><h2>База знаний</h2><p class="fine">«Применено» означает, что тема изучена и связанная заявка закрыта, а не независимую проверку квалификации.</p><div class="academy-progress">${lessons.map(l=>`<div><button class="doc-link" data-academy="${l.id}">${escSim(l.title)}</button><span>${escSim(statusFor(l.id,study,sim.worlds))}</span></div>`).join('')}</div></section>`;
 }
 function deskView(w){return viewHelpdesk(sim,w,prefs);}
-const panelFor={desk:deskView,profile:profileView,academy:()=>viewAcademy(academy,study,sim.worlds),career:()=>careerView(career,careerState),company:()=>companyView(career,scenarios,rankOf(career))+liveView(liveFor(career),liveState),
+const panelFor={desk:deskView,profile:profileView,academy:()=>viewAcademy(academy,study,sim.worlds),career:()=>careerView(career,careerState),company:()=>liveView(liveFor(career),liveState)+companyView(career,scenarios,rankOf(career)),
  helpdesk:w=>viewHelpdesk(sim,w,prefs),docs:()=>viewDocs(prefs),shell:w=>viewShell(w),
  files:w=>viewFiles(w,prefs),servers:w=>viewServers(w),logs:w=>viewLogs(w,prefs),
  editor:w=>viewEditor(w,prefs),browser:w=>viewBrowser(w,prefs)
@@ -180,8 +180,9 @@ simMain.addEventListener('submit',e=>{
  const f=e.target;if(!f.matches('form'))return;e.preventDefault();
  const w=activeWorld(sim),data=new FormData(f);
  switch(f.id){
-  case 'live-command':{liveCommand(liveFor(career),data.get('command'));delete liveState.configDraft;saveCareer();feedback=null;renderSim();const output=simMain.querySelector('#live-output');if(output)output.scrollTop=output.scrollHeight;simMain.querySelector('#live-input')?.focus();break;}
-  case 'live-config':{const result=saveLiveConfig(liveFor(career),String(data.get('body')));if(result.ok)delete liveState.configDraft;saveCareer();flash(result);break;}
+  case 'live-browser':{const zone=data.get('zone'),operation=data.get('operation');if(!['office','guest'].includes(zone)||!['home','read','save'].includes(operation))break;liveState.zone=zone;liveState.operation=operation;liveState.browserResult=liveCommand(liveFor(career),operation==='home'?(zone==='office'?'curl http://portal.office.test':'portalctl test guest home'):'portalctl test '+zone+' '+operation);saveCareer();feedback=null;renderSim();break;}
+  case 'live-command':{liveCommand(liveFor(career),data.get('command'));delete liveState.configDraft;delete liveState.browserResult;saveCareer();feedback=null;renderSim();const output=simMain.querySelector('#live-output');if(output)output.scrollTop=output.scrollHeight;simMain.querySelector('#live-input')?.focus();break;}
+  case 'live-config':{const result=saveLiveConfig(liveFor(career),String(data.get('body')));if(result.ok){delete liveState.configDraft;delete liveState.browserResult;}saveCareer();flash(result);break;}
   case 'live-finish':{const result=finishLive(liveFor(career),data.get('reply'));if(result.ok)liveState={mode:'terminal',reply:''};saveCareer();flash(result);break;}
   case 'station-command':{const st=stationFor(career,careerState.id);if(st){stationCommand(careerState.id,st,data.get('command'));delete careerState.station.fileDraft;careerState.station.result=null;saveCareer();renderSim();const output=simMain.querySelector('#station-output');if(output)output.scrollTop=output.scrollHeight;simMain.querySelector('#station-input')?.focus();}break;}
   case 'station-file':{const st=stationFor(career,careerState.id);if(st){const result=stationSave(careerState.id,st,String(data.get('path')),String(data.get('body')));if(result.ok){delete careerState.station.fileDraft;careerState.station.result=null;}saveCareer();flash(result);}break;}
