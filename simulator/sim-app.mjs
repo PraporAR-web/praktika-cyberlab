@@ -1,5 +1,5 @@
-import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView} from './career.mjs?v=8';
-import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=6';
+import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView} from './career.mjs?v=9';
+import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=9';
 import {tickets,docs,simTools,REPORT_CONF,SCRIPT_PATH} from './sim-data.mjs';
 import {SIM_KEY,blankSim,readSim,activeWorld,createWorld,saveFile,controlService,simRequest,runReport,resolveTicket} from './sim-engine.mjs?v=7';
 import {execSimShell,simHelp} from './sim-shell.mjs';
