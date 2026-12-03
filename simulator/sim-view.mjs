@@ -7,6 +7,8 @@ const se=escSim;
 const simHead=(k,h,p)=>`<header class="page-head sim-head"><p class="eyebrow">${se(k)}</p><h1>${se(h)}</h1>${p?`<p class="lede">${se(p)}</p>`:''}</header>`;
 const simPill=(s,cl='')=>`<span class="tag ${cl}">${se(s)}</span>`;
 const iconsSim={
+ academy:'<path d="m2 8 10-5 10 5-10 5L2 8zm4 2v7c4 3 8 3 12 0v-7m4-2v8"/>',
+ user:'<circle cx="12" cy="8" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',
  inbox:'<path d="M4 5h16l2 9v5H2v-5l2-9Zm-2 9h6l2 2h4l2-2h6"/>',
  book:'<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/>',
  terminal:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
