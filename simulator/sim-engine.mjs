@@ -146,35 +146,49 @@ export function runReport(w){
  return result;
 }
 const recent=(w,actor,status)=>w.checks[actor]?.rev===w.rev&&w.checks[actor].status===status;
-const needsCheck={ok:false,text:'Пока нет подтверждения результата на стенде. Проверь, что нужная операция работает после последнего изменения.'};
+// Validate outcomes without requiring a predetermined tool or sequence.
+// Automatic acceptance probes run on a copy: they never fabricate learner activity.
+function probe(w,actor='operator'){return simRequest(JSON.parse(JSON.stringify(w)),REPORT_URL,actor,'acceptance').status;}
+function replyHasLink(text){
+ const urls=text.match(/(?:https?:\/\/)?192\.168\.1\.10:8080\/report(?=$|[\s.,;!?)\]}»"']|\?)/g)||[];
+ return urls.some(x=>{try{const u=new URL(x.startsWith('http')?x:'http://'+x);return u.protocol==='http:'&&u.hostname===LAB_HOST&&u.port==='8080'&&u.pathname==='/report';}catch{return false;}});
+}
 export function resolveTicket(w,reply){
  const t=tickets.find(x=>x.id===w.id);
  if(!t)return {ok:false,text:'Заявка не найдена.'};
  const text=String(reply??'').trim();
- if(!text)return {ok:false,text:'Напиши сотруднику, что выяснил и какой результат проверил.'};
+ if(!text)return {ok:false,text:'Напиши сотруднику, как решена его проблема или что ему нужно сделать.'};
  if(w.closed)return {ok:false,text:'Заявка уже закрыта.'};
- let ok=false;
+ let verified=false,problem='';
  switch(w.id){
   case 'wrong-link':
-   if(!recent(w,'operator',200))return needsCheck;
-   if(!text.includes(REPORT_URL))return {ok:false,text:'Сотрудник попросил рабочую ссылку. Вставь в ответ полный адрес, который проверил.'};
-   ok=true;break;
+   if(!replyHasLink(text))problem='Сотруднику нужна рабочая ссылка на отчёт. Укажи адрес в ответе.';
+   else if(probe(w)!==200)problem='Ссылка верная, но отчёт сейчас не открывается. Проверь доступность сервиса.';
+   verified=recent(w,'operator',200);break;
   case 'service-down':
-   ok=w.services.report==='running'&&recent(w,'operator',200);break;
+   if(probe(w)!==200)problem='Отчёт всё ещё недоступен сотрудникам. Восстанови его работу.';
+   verified=recent(w,'operator',200);break;
   case 'reader-access':
-   ok=w.roles.anna==='viewer'&&!reportPending(w)&&recent(w,'anna',200);break;
+   if(w.roles.anna!=='viewer'||probe(w,'anna')!==200)problem='Сотрудница пока не получила согласованный доступ только на чтение.';
+   verified=recent(w,'anna',200);break;
   case 'wrong-port':
-   ok=w.config.port===8080&&!reportPending(w)&&recent(w,'operator',200);break;
+   if(probe(w)!==200)problem='Прежняя ссылка портала всё ещё не работает.';
+   verified=recent(w,'operator',200);break;
   case 'wrong-filter':
-   if(!w.tests?.pass||w.tests.rev!==w.rev)return {ok:false,text:'После последней правки не получен успешный результат всех проверок кода.'};
-   ok=true;break;
+   if(!checkReportCode(w.files[SCRIPT_PATH]).pass||probe(w)!==200)problem='Отчёт пока не проходит проверку отбора записей на разных наборах данных.';
+   verified=!!w.tests?.pass&&w.tests.rev===w.rev;break;
   case 'double-fault':
-   ok=w.config.database==='database'&&w.services.database==='running'&&!reportPending(w)&&recent(w,'operator',200);break;
+   if(probe(w)!==200)problem='Отчёт всё ещё не получает данные. Продолжи диагностику.';
+   verified=recent(w,'operator',200);break;
   case 'audit-drift':
-   ok=w.roles.anna==='viewer'&&w.config.network==='internal'&&!reportPending(w)&&recent(w,'anna',200)&&recent(w,'guest',403);break;
+   if(w.roles.anna!=='viewer'||w.config.network!=='internal'||probe(w,'anna')!==200||probe(w,'guest')!==403)problem='Не все согласованные ограничения доступа соблюдены.';
+   verified=recent(w,'anna',200)&&recent(w,'guest',403);break;
+  default:return {ok:false,text:'Для заявки не настроена проверка результата.'};
  }
- if(!ok)return needsCheck;
- w.reply=text.slice(0,5000);w.closed=true;
- simLog(w,'helpdesk','INFO',t.number+': заявка закрыта, результат подтверждён.');
- return {ok:true,text:'Заявка закрыта.'};
+ if(problem)return {ok:false,text:problem};
+ // Pending changes must not silently undo a successful configuration on restart.
+ if(['reader-access','wrong-port','double-fault','audit-drift'].includes(w.id)&&reportPending(w))return {ok:false,text:'Сейчас результат правильный, но остались неприменённые настройки. Проверь, что после перезапуска он сохранится.'};
+ w.reply=text.slice(0,5000);w.closed=true;w.resolutionQuality=verified?'self-verified':'accepted';
+ simLog(w,'helpdesk','INFO',t.number+': заявка закрыта. '+(verified?'Результат проверен учеником.':'Результат подтверждён автоматической проверкой.'));
+ return {ok:true,text:verified?'Заявка закрыта. Ты самостоятельно подтвердил результат.':'Заявка закрыта: решение правильное. Для более надёжной работы полезно дополнительно проверять результат самостоятельно.'};
 }
