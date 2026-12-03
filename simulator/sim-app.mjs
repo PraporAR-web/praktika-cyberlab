@@ -12,9 +12,11 @@ let sim=blankSim(), canSave=true, feedback=null;
 const viewStart=()=>({level:'all',doc:null,docQuery:'',file:REPORT_CONF,logService:'all',logLevel:'all',drafts:{},actor:null,urlDraft:null,shellIndex:null});
 let prefs=viewStart();
 try{sim=readSim(localStorage.getItem(SIM_KEY));}catch{canSave=false;}
+const workspaceTools=[['desk','Рабочая смена','monitor'],...simTools];
+let notes={};try{notes=JSON.parse(localStorage.getItem('praktika-desk-notes-v1')||'{}')||{};}catch{}
 const toolName=()=>{
  const raw=location.hash.slice(1);
- return simTools.some(t=>t[0]===raw)?raw:'helpdesk';
+ return workspaceTools.some(t=>t[0]===raw)?raw:'desk';
 };
 const currentTicket=()=>tickets.find(t=>t.id===sim.active);
 function saveSim(){
@@ -22,19 +24,33 @@ function saveSim(){
  simStatus.textContent='Состояние только в этой вкладке';simStatus.dataset.ok='false';
 }
 if(!canSave)saveSim();
-const panelFor={
+function deskView(w){
+ const done=tickets.filter(t=>sim.worlds[t.id]?.closed).length;
+ const next=tickets.find(t=>!sim.worlds[t.id]?.closed);
+ const t=currentTicket();
+ const rank=done===tickets.length?'Старший специалист':done>=5?'Специалист':done>=2?'Младший специалист':'Стажёр';
+ return `<header class="desk-intro"><div><p class="eyebrow">PRAKTIKA / ВНУТРЕННИЙ ПОРТАЛ</p><h1>Твоя рабочая смена</h1><p>Ты в IT-отделе. Принимай обращения, исследуй проблему и помогай коллегам.</p></div><span class="desk-live">● Учебная среда</span></header>
+ <section class="desk-stats" aria-label="Прогресс"><div class="card"><span>Текущая ступень</span><strong>${rank}</strong></div><div class="card"><span>Открытые заявки</span><strong>${tickets.length-done}</strong></div><div class="card"><span>Завершено</span><strong>${done} / ${tickets.length}</strong><progress value="${done}" max="${tickets.length}"></progress></div></section>
+ <div class="desk-columns"><section class="card desk-queue"><div class="desk-section"><div><p class="eyebrow">HELPDESK</p><h2>Входящие обращения</h2></div><a href="#helpdesk">Все заявки →</a></div>
+ ${tickets.filter(x=>!sim.worlds[x.id]?.closed).map(x=>`<button class="desk-ticket" data-ticket="${escSim(x.id)}"><span class="desk-avatar">${escSim(x.sender.split(' ').map(y=>y[0]).join(''))}</span><span><small>${escSim(x.number)} · ${escSim(x.team)}</small><strong>${escSim(x.subject)}</strong><small>${escSim(x.sender)}</small></span><span class="desk-arrow">→</span></button>`).join('')||'<p class="desk-empty">Все обращения обработаны. Можно повторить любую заявку.</p>'}</section>
+ <div class="desk-side"><section class="card desk-focus"><p class="eyebrow">ТЕКУЩАЯ ЗАЯВКА</p><h2>${escSim(t.subject)}</h2><p>${escSim(t.number)} · ${w.closed?'Закрыта':'В работе'}</p><a class="primary" href="#helpdesk">Открыть заявку →</a>${next&&w.closed?`<button class="secondary" data-ticket="${escSim(next.id)}">Следующая открытая</button>`:''}</section>
+ <section class="card desk-focus"><p class="eyebrow">РАБОЧИЙ БЛОКНОТ</p><label for="desk-note">Заметки по текущей заявке</label><textarea id="desk-note" maxlength="5000" placeholder="Что уже проверено? Какие есть версии?">${escSim(notes[t.id]??'')}</textarea><small>Сохраняются в этом браузере.</small></section></div></div>
+ <section class="desk-tools"><div class="desk-section"><h2>Инструменты отдела</h2></div><div class="desk-tool-grid">${simTools.filter(x=>x[0]!=='helpdesk').map(([id,label,icon])=>`<a class="card desk-tool" href="#${id}">${simIcon(icon)}<strong>${escSim(label)}</strong><small>${({docs:'Поиск внутренних инструкций',shell:'Диагностика Linux',files:'Конфигурации и файлы',servers:'Управление сервисами',logs:'События и мониторинг',editor:'Правки и тесты',browser:'Проверка глазами сотрудника'})[id]}</small></a>`).join('')}</div></section>`;
+}
+const panelFor={desk:deskView,
  helpdesk:w=>viewHelpdesk(sim,w,prefs),docs:()=>viewDocs(prefs),shell:w=>viewShell(w),
  files:w=>viewFiles(w,prefs),servers:w=>viewServers(w),logs:w=>viewLogs(w,prefs),
  editor:w=>viewEditor(w,prefs),browser:w=>viewBrowser(w,prefs)
 };
 function renderSim({focus=false}={}){
  const tool=toolName(),t=currentTicket(),w=activeWorld(sim);
- document.title='PRAKTIKA | '+simTools.find(x=>x[0]===tool)[1];
+ document.title='PRAKTIKA | '+workspaceTools.find(x=>x[0]===tool)[1];
  document.querySelector('#open-ticket').textContent=t.number+' · '+t.subject;
  document.querySelector('#open-ticket').title=t.subject;
- toolNav.innerHTML='<p class="nav-label">РАБОЧЕЕ МЕСТО</p>'+simTools.map(([id,label,icon])=>`<a href="#${id}"${id===tool?' aria-current="page"':''}>${simIcon(icon)}<span>${label}</span></a>`).join('');
+ toolNav.innerHTML='<p class="nav-label">РАБОЧЕЕ МЕСТО</p>'+workspaceTools.map(([id,label,icon])=>`<a href="#${id}"${id===tool?' aria-current="page"':''}>${simIcon(icon)}<span>${label}</span></a>`).join('');
  const message=feedback?`<p class="sim-notice ${feedback.ok?'':'is-error'}" role="status">${escSim(feedback.text)}</p>`:'';
- simMain.innerHTML=message+panelFor[tool](w);
+ const quick=tool==='desk'?'':`<div class="desk-context"><a href="#desk">← Рабочая смена</a><span>${escSim(t.number)} · ${escSim(t.subject)}</span><details><summary>Мои заметки</summary><label class="sr-only" for="desk-note">Заметки по заявке</label><textarea id="desk-note" maxlength="5000" placeholder="Версии, результаты проверок…">${escSim(notes[t.id]??'')}</textarea></details></div>`;
+ simMain.innerHTML=quick+message+panelFor[tool](w);
  if(focus){window.scrollTo(0,0);simMain.focus({preventScroll:true});}
  if(tool==='shell'){
   const output=simMain.querySelector('#terminal-output');
@@ -104,6 +120,7 @@ simDialog.addEventListener('click',e=>{
 });
 simMain.addEventListener('input',e=>{
  const input=e.target, w=activeWorld(sim);
+ if(input.id==='desk-note'){notes[w.id]=input.value;try{localStorage.setItem('praktika-desk-notes-v1',JSON.stringify(notes));}catch{};}
  if(input.id==='ticket-reply'){w.reply=input.value;saveSim();}
  if(input.name==='body'&&input.form?.id==='file-form')prefs.drafts[prefs.file]=input.value;
  if(input.name==='body'&&input.form?.id==='editor-form')prefs.drafts[SCRIPT_PATH]=input.value;
