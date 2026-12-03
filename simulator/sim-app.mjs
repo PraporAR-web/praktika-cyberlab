@@ -1,5 +1,5 @@
-import {workstationIds,stationFor,stationCommand,stationSave,stationCheck} from './workstations.mjs?v=10';
-import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView} from './career.mjs?v=10';
+import {workstationIds,stationFor,stationCommand,stationSave,stationCheck,createStation} from './workstations.mjs?v=11';
+import {ranks,scenarios,key as careerKey,readCareer,rankOf,completeCase,careerView} from './career.mjs?v=11';
 import {lessons,related,viewAcademy,statusFor,searchLessons} from './academy.mjs?v=9';
 import {tickets,docs,simTools,REPORT_CONF,SCRIPT_PATH} from './sim-data.mjs';
 import {SIM_KEY,blankSim,readSim,activeWorld,createWorld,saveFile,controlService,simRequest,runReport,resolveTicket} from './sim-engine.mjs?v=7';
@@ -100,6 +100,7 @@ simMain.addEventListener('click',e=>{
   saveSim();flash(x);return;
  }
  switch(b.dataset.action){
+  case 'station-reset':{if(!careerState.id||career.cases[careerState.id]?.closed)break;const fresh=createStation(careerState.id);if(!fresh)break;if(!window.confirm('Сбросить изменения только этого учебного стенда?'))break;career.stations[careerState.id]=fresh;careerState.station={};feedback=null;saveCareer();renderSim();break;}
   case 'station-check':{const st=stationFor(career,careerState.id);if(st){careerState.station.result=stationCheck(careerState.id,st);saveCareer();renderSim();}break;}
   case 'career-evidence':careerState.evidence=!careerState.evidence;renderSim();break;
   case 'career-reference':careerState.reference=!careerState.reference;renderSim();break;
