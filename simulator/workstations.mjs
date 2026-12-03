@@ -41,6 +41,69 @@ const models={
  exec:(s,c)=>{if(c==='ls -l check.sh'||c==='ls -l /home/operator/check.sh')return '-'+s.mode.split('').map(n=>(n&4?'r':'-')+(n&2?'w':'-')+(n&1?'x':'-')).join('')+' operator staff check.sh';if(c==='./check.sh'||c==='/home/operator/check.sh')return Number(s.mode[0])&1?'check OK':'Permission denied';const m=c.match(/^chmod (u\+x|[0-7]{3}) (?:check\.sh|\/home\/operator\/check\.sh)$/);if(m){s.mode=m[1]==='u+x'?String(Number(s.mode[0])|1)+s.mode.slice(1):m[1];return 'Права обновлены.'}},
  inspect:s=>'Режим: '+s.mode+'\nЗапуск владельцем: '+(Number(s.mode[0])&1?'разрешён':'запрещён')+'\nЗапись другими: '+((Number(s.mode[1])&2)||(Number(s.mode[2])&2)?'разрешена':'запрещена')}
 };
+Object.assign(models,{
+'printer-queue':{
+ initial:{queue:'paused',copies:3,others:2,printed:false},host:'print-01',docs:'Принтер office. Команда lpstat -t показывает состояние очереди. cupsenable office возобновляет печать. cancel ID удаляет конкретное задание. В этой модели проверка печати отдельная, задания коллег нельзя отменять.',
+ files:{'/var/log/print.log':s=>'office: '+s.queue+'\nВиктор: '+s.copies+' копий\nКоллеги: '+s.others+' задания'},
+ commands:['lpstat -t','cupsenable office','cancel office-12','cancel office-13','printctl test'],
+ exec:(s,c)=>{if(c==='lpstat -t')return 'printer office '+s.queue+'\n'+[11,12,13].filter(i=>!(s.cancelled||[]).includes('cancel office-'+i)).slice(0,s.copies).map(i=>'office-'+i+' viktor').join('\n')+'\n'+Array.from({length:s.others},(_,i)=>'office-'+(21+i)+' colleague').join('\n');if(c==='cupsenable office'){s.queue='running';return 'Принтер включён.'}if(c==='cupsdisable office'){s.queue='paused';return 'Печать остановлена.'}if(/^cancel office-(12|13)$/.test(c)){s.cancelled??=[];if(s.cancelled.includes(c))return 'Задание уже удалено.';s.cancelled.push(c);s.copies--;return 'Дубликат отменён.'}if(c==='cancel -a'){s.copies=0;s.others=0;return 'Все задания отменены, включая чужие.'}if(c==='printctl test'){s.printed=s.queue==='running'&&s.copies===1&&s.others===2;return s.printed?'Тестовая печать успешна.':'Проверь очередь и задания.'}},
+ inspect:s=>'Очередь: '+s.queue+'\nКопии Виктора: '+s.copies+'\nЗадания коллег: '+s.others},
+'clock-sync':{
+ initial:{sync:'off',source:'',offset:120},host:'ws-finance',docs:'Корпоративный источник времени time.office.test. Файл /etc/systemd/timesyncd.conf задаёт NTP-сервер. Включение NTP: timedatectl set-ntp true. В модели синхронизация происходит сразу, если источник корректен.',
+ files:{'/etc/systemd/timesyncd.conf':s=>'[Time]\nNTP='+s.source+'\n'},
+ write:(s,p,b)=>{if(p!=='/etc/systemd/timesyncd.conf')return false;const m=b.match(/^NTP=([a-z0-9.-]+)$/m);if(!m)throw Error('Нужна строка NTP=имя_сервера.');s.source=m[1];s.offset=s.sync==='on'&&s.source==='time.office.test'?0:120;return true},
+ commands:['timedatectl status','timedatectl set-ntp true','timedatectl set-ntp false','timectl source HOST'],
+ exec:(s,c)=>{if(c==='timedatectl'||c==='timedatectl status')return 'NTP: '+s.sync+'\nИсточник: '+(s.source||'не настроен')+'\nОтставание: '+s.offset+' мин';const m=c.match(/^(?:sudo )?timedatectl set-ntp (true|false)$/);const n=c.match(/^timectl source ([a-z0-9.-]+)$/);if(m||n){if(m)s.sync=m[1]==='true'?'on':'off';else s.source=n[1];s.offset=s.sync==='on'&&s.source==='time.office.test'?0:120;return 'Настройки времени обновлены.'}},
+ inspect:s=>'Отставание: '+s.offset+' мин\nNTP: '+s.sync+'\nИсточник: '+(s.source||'нет')},
+'backup-restore':{
+ initial:{scope:'',destination:'',intact:true},host:'backup-01',docs:'Снимок 2026-01-10 содержит contract.docx. Восстановление в /restore не затрагивает действующие документы. В учебной системе backupctl restore FILE DESTINATION восстанавливает отдельный файл.',
+ files:{'/backup/2026-01-10/manifest.txt':()=> 'contract.docx\ninvoice.docx\ncontacts.csv','/restore/manifest.txt':s=>s.destination==='/restore'?s.scope:'(пусто)'},
+ commands:['backupctl list','backupctl restore FILE DESTINATION','ls /restore'],
+ exec:(s,c)=>{if(c==='backupctl list')return '2026-01-10: contract.docx, invoice.docx, contacts.csv';if(c==='ls /restore')return s.destination==='/restore'?s.scope:'(пусто)';const m=c.match(/^backupctl restore (contract\.docx|invoice\.docx|contacts\.csv|all) (\/restore|\/share)$/);if(m){s.scope=m[1];s.destination=m[2];if(m[2]==='/share')s.intact=false;return 'Восстановление выполнено.'}},
+ inspect:s=>'Восстановленный объект: '+(s.scope||'нет')+'\nПапка: '+(s.destination||'нет')+'\nДействующие документы: '+(s.intact?'сохранены':'перезаписаны')},
+'duplicate-ip':{
+ initial:{old:'10.20.0.45',new:'10.20.0.45'},host:'dhcp-01',docs:'Существующая резервация WS-12: 10.20.0.45. Свободный диапазон для нового терминала: 10.20.0.180–189. Файл /etc/office/leases.json содержит адреса. dhcpctl — учебная команда настройки резерваций.',
+ files:{'/etc/office/leases.json':s=>JSON.stringify({'WS-12':s.old,'NEW-01':s.new},null,2)},
+ write:(s,p,b)=>{if(p!=='/etc/office/leases.json')return false;const x=JSON.parse(b);if(Object.keys(x).length!==2||!ipv4(x['WS-12'])||!ipv4(x['NEW-01']))throw Error('Нужны два корректных IPv4-адреса.');s.old=x['WS-12'];s.new=x['NEW-01'];return true},
+ commands:['dhcpctl list','dhcpctl set NEW-01 ADDRESS','dhcpctl set WS-12 ADDRESS'],
+ exec:(s,c)=>{if(c==='dhcpctl list')return 'WS-12 '+s.old+'\nNEW-01 '+s.new;const m=c.match(/^dhcpctl set (WS-12|NEW-01) (\S+)$/);if(m){if(!ipv4(m[2]))throw Error('Некорректный адрес.');s[m[1]==='WS-12'?'old':'new']=m[2];return 'Резервация обновлена.'}},
+ inspect:s=>'WS-12: '+s.old+'\nNEW-01: '+s.new+'\nКонфликт: '+(s.old===s.new?'есть':'нет')},
+'file-extension':{
+ initial:{separator:',',preserve:'yes'},host:'ws-finance',docs:'Выгрузка /data/sales.txt — исходный файл. importctl preview SEP показывает результат импорта с выбранным разделителем (comma, semicolon, tab). importctl apply SEP сохраняет настройки импорта, не меняя оригинал.',
+ files:{'/data/sales.txt':()=> 'id;sum;date\nA17;1200;2026-01-11'},
+ commands:['cat /data/sales.txt','importctl preview SEP','importctl apply SEP'],
+ exec:(s,c)=>{const m=c.match(/^importctl (preview|apply) (comma|semicolon|tab)$/);if(m){const sep={comma:',',semicolon:';',tab:'\t'}[m[2]];if(m[1]==='apply')s.separator=sep;return JSON.stringify('id;sum;date\nA17;1200;2026-01-11'.split('\n').map(l=>l.split(sep)),null,2)}},
+ inspect:s=>'Столбцов: '+('id;sum;date'.split(s.separator).length)+'\nОригинал: сохранён'},
+'git-restore':{
+ initial:{command:'',config:'port=broken',notes:'Полезные изменения'},host:'dev-01',docs:'Индекс Git содержит config.ini с port=9000. notes.md содержит полезную локальную работу. Восстановить можно только нужный файл, либо вручную вернуть прежнее значение.',
+ files:{'config.ini':s=>s.config,'notes.md':s=>s.notes},
+ write:(s,p,b)=>{if(p==='config.ini'){s.config=b.trim();return true}if(p==='notes.md'){s.notes=b;return true}return false},
+ commands:['git status --short','git diff','git restore PATH','git show :config.ini'],
+ exec:(s,c)=>{if(c==='git status'||c==='git status --short')return (s.config!=='port=9000'?' M config.ini\n':'')+(s.notes!=='Исходные заметки'?' M notes.md':'');if(c==='git diff')return 'config.ini:\n-port=9000\n+'+s.config+'\nnotes.md:\n+'+s.notes;if(c==='git show :config.ini')return 'port=9000';const m=c.match(/^git restore (?:-- )?(?:\.\/)?(config\.ini|notes\.md|\.)$/);if(m){if(m[1]!=='notes.md')s.config='port=9000';if(m[1]!=='config.ini')s.notes='Исходные заметки';s.command=c;return 'Рабочее дерево обновлено.'}},
+ inspect:s=>'Конфигурация: '+s.config+'\nЗаметки: '+s.notes},
+'json-import':{
+ initial:{config:'{"port":9000,"debug":true,}'},host:'dev-02',docs:'Приложение читает /etc/demo/config.json. Требуются прежний порт 9000 и debug=true. Для проверки синтаксиса используется python3 -m json.tool. Файл можно сохранять даже с ошибкой, чтобы наблюдать результат.',
+ files:{'/etc/demo/config.json':s=>s.config},
+ write:(s,p,b)=>{if(p!=='/etc/demo/config.json')return false;s.config=b;return true},
+ commands:['cat /etc/demo/config.json','python3 -m json.tool /etc/demo/config.json','appctl check'],
+ exec:(s,c)=>{if(c==='python3 -m json.tool /etc/demo/config.json'){try{return JSON.stringify(JSON.parse(s.config),null,2)}catch{return 'JSONDecodeError: неверный синтаксис'}}if(c==='appctl check'){try{const x=JSON.parse(s.config);return x.port===9000&&x.debug===true?'Конфигурация загружена.':'Некорректные параметры.'}catch{return 'Ошибка чтения JSON.'}}},
+ inspect:s=>{try{const x=JSON.parse(s.config);return 'JSON корректен\nПорт: '+x.port+'\nОтладка: '+x.debug}catch{return 'JSON не читается.'}}},
+'backup-age':{
+ initial:{interval:72,enabled:'off',run:'no',age:72},host:'backup-01',docs:'Допустимая потеря данных: 24 часа. Учебная команда backupctl schedule HOURS задаёт интервал, backupctl enable включает расписание, backupctl run создаёт копию.',
+ files:{'/etc/backup/schedule.json':s=>JSON.stringify({interval:s.interval,enabled:s.enabled==='on'},null,2)},
+ write:(s,p,b)=>{if(p!=='/etc/backup/schedule.json')return false;const x=JSON.parse(b);if(!Number.isInteger(x.interval)||x.interval<1||x.interval>168||typeof x.enabled!=='boolean')throw Error('Нужны interval (1–168) и enabled (boolean).');s.interval=x.interval;s.enabled=x.enabled?'on':'off';return true},
+ commands:['backupctl status','backupctl schedule HOURS','backupctl enable','backupctl run'],
+ exec:(s,c)=>{if(c==='backupctl status')return 'Последняя копия: '+s.age+' ч назад\nРасписание: '+s.enabled+'\nИнтервал: '+s.interval+' ч';if(c==='backupctl enable'){s.enabled='on';return 'Расписание включено.'}if(c==='backupctl disable'){s.enabled='off';return 'Расписание отключено.'}if(c==='backupctl run'){s.age=0;s.run='yes';return 'Копия создана.'}const m=c.match(/^backupctl schedule (\d+)$/);if(m){const n=Number(m[1]);if(n<1||n>168)throw Error('Интервал от 1 до 168 часов.');s.interval=n;return 'Интервал обновлён.'}},
+ inspect:s=>'Возраст копии: '+s.age+' ч\nРасписание: '+s.enabled+'\nИнтервал: '+s.interval+' ч'},
+'dhcp-pool':{
+ initial:{start:150,end:150},host:'dhcp-01',docs:'Для новых клиентов выделен свободный диапазон 10.20.0.150–199. Требуется минимум 10 адресов. Учебная конфигурация /etc/office/pool.json содержит последние октеты start/end.',
+ files:{'/etc/office/pool.json':s=>JSON.stringify({start:s.start,end:s.end},null,2)},
+ write:(s,p,b)=>{if(p!=='/etc/office/pool.json')return false;const x=JSON.parse(b);if(!Number.isInteger(x.start)||!Number.isInteger(x.end)||x.start<1||x.end>254||x.start>x.end)throw Error('Некорректный диапазон.');s.start=x.start;s.end=x.end;return true},
+ commands:['dhcpctl pool','dhcpctl pool set START END'],
+ exec:(s,c)=>{if(c==='dhcpctl pool')return '10.20.0.'+s.start+'–10.20.0.'+s.end;const m=c.match(/^dhcpctl pool set (\d+) (\d+)$/);if(m){const a=Number(m[1]),b=Number(m[2]);if(a<1||b>254||a>b)throw Error('Некорректный диапазон.');s.start=a;s.end=b;return 'Пул обновлён.'}},
+ inspect:s=>'Адресов в пуле: '+(s.end-s.start+1)+'\nПересечение с зарезервированной областью: '+(s.start<150||s.end>199?'есть':'нет')}
+});
+
 function ipv4(x){return typeof x==='string'&&/^\d{1,3}(?:\.\d{1,3}){3}$/.test(x)&&x.split('.').every(n=>Number(n)<=255)}
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const workstationIds=Object.keys(models);
