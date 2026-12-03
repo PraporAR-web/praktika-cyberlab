@@ -92,3 +92,35 @@
  .inline-form input{flex:1 1 190px}
  .sim-top .top-crumb{display:block}
 }
+
+/* Shift workspace: denser, consistent operational UI */
+.sim-shell{--page:#111318;--rail:#14171d;--surface:#191d25;--raised:#222833;--line:#353c48;--line-soft:#2a303b;--text:#edf1f7;--muted:#a9b5c5;--quiet:#91a0b3;--accent:#f4ae69;--accent-low:#35291f}
+.sim-shell .workspace{background:radial-gradient(ellipse at 75% 0%,#202733 0%,transparent 42%),var(--page)}
+.sim-shell .nav-rail{gap:1.2rem}.sim-shell .nav-rail nav a{min-height:45px}
+.sim-shell .card{box-shadow:0 6px 22px #0002;border-radius:12px}
+.sim-shell .page-head h1{font-size:clamp(1.55rem,3vw,2.1rem);letter-spacing:-.035em}
+.desk-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin:0 0 1.4rem}
+.desk-intro h1{font-size:clamp(1.75rem,4vw,2.65rem);margin:.35rem 0 .45rem}
+.desk-intro p{max-width:45rem}.desk-live{font-size:.77rem;color:#b7dca5;white-space:nowrap;padding:.45rem .65rem;border:1px solid #3c5947;border-radius:6px;background:#1b2b24}
+.desk-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin-bottom:1.3rem}
+.desk-stats .card{display:flex;flex-direction:column;justify-content:center;gap:.45rem;padding:1rem;min-height:105px}
+.desk-stats span,.desk-focus small,.desk-tool small{font-size:.8rem;color:var(--muted)}
+.desk-stats strong{font-size:clamp(1rem,2.3vw,1.5rem);letter-spacing:-.03em}.desk-stats progress{margin:0}
+.desk-columns{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr);gap:1rem;align-items:start}
+.desk-section{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem}
+.desk-section h2{margin:0}.desk-section a{font-size:.82rem;color:var(--accent);white-space:nowrap}
+.desk-queue{overflow:hidden}.desk-ticket{width:100%;display:grid;grid-template-columns:40px minmax(0,1fr) 24px;align-items:center;gap:.8rem;padding:.9rem 1rem;background:none;color:var(--text);border:0;border-top:1px solid var(--line-soft);text-align:left}
+.desk-ticket:hover{background:var(--raised)}.desk-ticket>span:nth-child(2){display:grid;gap:.2rem}.desk-ticket strong{font-size:.94rem}.desk-ticket small{font-size:.76rem;color:var(--muted)}
+.desk-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#303846;color:#d3dce9;font:700 .8rem var(--mono)}.desk-arrow{color:var(--accent);font-size:1.2rem}
+.desk-side{display:grid;gap:1rem}.desk-focus{padding:1rem}.desk-focus h2{font-size:1.16rem}.desk-focus .primary,.desk-focus .secondary{margin:.4rem .3rem .1rem 0}.desk-focus label{display:block;font-weight:650;font-size:.86rem;margin-bottom:.6rem}
+.desk-focus textarea,.desk-context textarea{background:#12151b;border-color:var(--line);min-height:110px}.desk-empty{padding:1rem}
+.desk-tools{margin-top:1rem}.desk-tools .desk-section{padding:1rem 0 .75rem}.desk-tool-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem}
+.desk-tool{display:grid;gap:.45rem;padding:1rem;align-content:start}.desk-tool svg{width:22px;height:22px;color:var(--accent)}.desk-tool:hover{border-color:var(--accent);background:var(--raised)}.desk-tool strong{font-size:.92rem}
+.desk-context{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin:0 0 1rem;font-size:.8rem;color:var(--muted)}
+.desk-context>a{color:var(--accent)}.desk-context>span{flex:1;min-width:120px}.desk-context details{background:transparent;position:relative;max-width:100%}.desk-context details[open]{flex:1 0 100%}
+.desk-context summary{min-height:34px;padding:.3rem .2rem;color:var(--muted)}.desk-context textarea{margin-bottom:.55rem}
+.sim-shell .ticket-message{padding:1.25rem}.sim-shell .message-text{line-height:1.65}.sim-shell .ticket-row[aria-pressed=true]{border-left:3px solid var(--accent)}
+.sim-shell .shell-output,.sim-shell .page-response,.sim-shell .evidence{background:#0d1117;border-color:#303b49;color:#d3e2f1}
+.sim-shell select,.sim-shell input:not([type=checkbox]),.sim-shell textarea{background:#13171e;border-color:#414c5b}
+@media(max-width:980px){.desk-tool-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.desk-columns{grid-template-columns:1fr}.desk-intro{flex-direction:column}.desk-stats{gap:.4rem}.desk-stats .card{padding:.65rem;min-height:90px}.desk-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sim-shell .nav-rail nav{grid-template-columns:repeat(3,minmax(0,1fr))}.desk-ticket{padding:.8rem}.desk-context details{width:100%}}
