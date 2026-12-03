@@ -43,17 +43,38 @@ const pill=t=>`<span class="tag">${esc(t)}</span>`;
 const tagRow=tags=>`<div class="tags">${tags.map(pill).join('')}</div>`;
 const counter=(val,label)=>`<div class="counter"><strong>${val}</strong><span>${esc(label)}</span></div>`;
 
+const blockIcons={
+ base:'<svg viewBox="0 0 24 24"><path d="m5 7 5 5-5 5m8 0h6"/></svg>',
+ build:'<svg viewBox="0 0 24 24"><path d="M5 6h14v11H5zM2 20h20m-13-9 2 2-2 2m4 0h3"/></svg>',
+ protect:'<svg viewBox="0 0 24 24"><path d="m12 3 7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>'
+};
+const progressBar=(value,max,label)=>`<progress value="${value}" max="${max}" aria-label="${esc(label)}"></progress>`;
 function desk(){
  const last=state.last, lastCase=cases.find(c=>c.id===last?.id);
  const c=lastCase??cases[0], step=lastCase?last.step:0;
- const done=cases.filter(c=>completed(state,c)===c.steps.length).length;
  const known=Object.values(state.verified).filter(Boolean).length;
- return `<section class="hero">
- <div><p class="eyebrow">ПРОФЕССИОНАЛЬНЫЙ МАРШРУТ</p><h1>Учись так,<br>как <em>работают.</em></h1><p class="lede">От основ Linux и сетей до обслуживания и защиты информационных систем. Сначала разбираешь принцип, потом решаешь задачу инженера.</p><div class="actions">${buttonLink('Открыть карту профессии','#map')}${buttonLink('Все рабочие кейсы','#cases','secondary')}</div></div>
- <aside class="resume"><p class="eyebrow">${last?'ТВОЯ ТЕКУЩАЯ РАБОТА':'ПЕРВАЯ ЗАЯВКА'}</p><p class="ticket-id">ИС / ${String(cases.indexOf(c)+1).padStart(3,'0')}</p><h2>${esc(c.title)}</h2><p>${last?esc('Шаг '+(step+1)+' из '+c.steps.length+': '+c.steps[step].title):'Выясни, почему не открывается отчёт, и докажи, что он снова работает. Начнёшь с готовых данных, без настройки сервера.'}</p>${buttonLink(last?'Продолжить':'Разобрать заявку',caseLink(c.id,step),'resume-link')}</aside></section>
- <div class="stats" aria-label="Текущее состояние">${counter(known+'/'+skills.length,'Навыки: самопроверка')}${counter(done+'/'+cases.length,'Кейсы с пройденной проверкой')}${counter(Object.values(state.cases).filter(c=>Object.values(c.steps).some(s=>s.note.trim())).length,'Кейсы с черновиками')}</div>
- <section class="path-strip" aria-labelledby="path-title"><div class="section-title"><p class="eyebrow">ЧТО ПОКРЫВАЕТ МАСТЕРСКАЯ</p><h2 id="path-title">Три части одной профессии</h2></div><div class="grid three">${blocks.map(b=>`<a class="card path" href="#map/${b.id}"><span class="number">${b.number}</span><h3>${esc(b.title)}</h3><p>${esc(b.summary)}</p><span class="read-more">Открыть →</span></a>`).join('')}</div></section>
- <div class="small-links"><a href="basics.html">Нужны объяснения с нуля? Открыть вводные уроки →</a><a href="practice.html">Прежний банк из 300 задач →</a></div>`;
+ const count=cases.filter(x=>completed(state,x)===x.steps.length).length, done=completed(state,c);
+ const ticket=String(cases.indexOf(c)+1).padStart(3,'0');
+ return `<header class="page-head desk-head"><h1>Моё обучение</h1><p class="lede">Разработка, эксплуатация и защита информационных систем.</p></header>
+ <div class="student-grid">
+ <div class="student-main"><section class="section-title"><h2>${last?'Продолжить обучение':'Начать обучение'}</h2></section>
+ <article class="card lead-course">
+  <div class="lead-visual" aria-hidden="true"><div class="terminal-art"><div class="terminal-bar"><i></i><i></i><i></i><span>praktika / lab</span></div><div class="terminal-screen"><span><em>$</em> curl /health</span><span class="terminal-ok">HTTP 200</span><span><em>$</em> curl /report</span><span class="terminal-warn">проверь ответ <b>_</b></span></div></div></div>
+  <div class="lead-info"><span class="tag enrollment">Кейс ИС / ${ticket}</span><h2>${esc(c.title)}</h2>
+  <p>${last?esc('Шаг '+(step+1)+' из '+c.steps.length+': '+c.steps[step].title):'Проверь, почему не открывается отчёт, и подтверди восстановление.'}</p>
+  <div class="lead-bottom"><span>${done} из ${c.steps.length} проверено</span>${buttonLink(last?'Продолжить':'Разобрать заявку',caseLink(c.id,step))}</div></div>
+ </article>
+ <section class="path-strip" aria-labelledby="path-title"><div class="section-title section-row"><h2 id="path-title">Мои направления</h2><a href="#map">Вся карта →</a></div><div class="catalog-list">${blocks.map(b=>{
+  const items=skills.filter(k=>k.group===b.id), checked=items.filter(k=>state.verified[k.id]).length;
+  return `<a class="card catalog-row" href="#map/${b.id}"><span class="subject-icon" aria-hidden="true">${blockIcons[b.id]}</span><div><h3>${esc(b.title)}</h3><p>${esc(b.summary)}</p></div><span class="course-count">${checked}/${items.length}</span><span class="row-arrow" aria-hidden="true">→</span></a>`;
+ }).join('')}</div></section></div>
+ <aside class="student-side" aria-label="Прогресс обучения">
+  <div class="card progress-panel"><div class="panel-top"><h2>Прогресс</h2><span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 17v-6m5 6V7m5 10V4"/></svg></span></div>
+  <section><div class="stat-line"><span>Навыки</span><strong>${known} / ${skills.length}</strong></div>${progressBar(known,skills.length,'Навыки отмечены самостоятельно')}</section>
+  <section><div class="stat-line"><span>Рабочие заявки</span><strong>${count} / ${cases.length}</strong></div>${progressBar(count,cases.length,'Заявки проверены')}</section>
+  <p class="fine">Навыки отмечаешь сам. Ответы в заявках проверяет тренажёр.</p></div>
+  <div class="card resources-panel"><h2>Учебные материалы</h2><a href="basics.html">Вводные уроки <span aria-hidden="true">→</span></a><a href="practice.html">Банк из 300 задач <span aria-hidden="true">→</span></a><a href="#lab">Локальный учебный API <span aria-hidden="true">→</span></a></div>
+ </aside></div>`;
 }
 
 function map(group){
@@ -92,14 +113,14 @@ function renderFeedback(s,selected){
 function caseView(c,i){
  const s=c.steps[i], status=state.cases[c.id]?.steps[i], n=completed(state,c);
  const path=c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span> ${esc(x.title)}</a>`).join('');
- return `<div class="case-layout"><aside class="card case-outline">${buttonLink('К тренажёру','#cases','secondary')}<p class="eyebrow">ПЛАН ЗАЯВКИ</p><h2>${esc(c.title)}</h2><p>${n} из ${c.steps.length} проверено</p><nav aria-label="Шаги заявки">${path}</nav></aside><article class="work-case">
- ${head('ЗАЯВКА / ШАГ '+(i+1)+' ИЗ '+c.steps.length,s.title,c.mission)}
- <section class="card unit"><p class="eyebrow">ДАННЫЕ ДЛЯ ДИАГНОСТИКИ</p><h2>Что известно</h2><p>${esc(s.brief)}</p>${c.id==='service'&&i===0?buttonLink('Повторить на локальном API','#lab','secondary'):''}<pre class="evidence"><code>${esc(s.evidence)}</code></pre></section>
+ return `<div class="case-title"><a href="#cases">Рабочие заявки</a><span aria-hidden="true">/</span><span>${esc(c.title)}</span></div><nav class="compact-steps" aria-label="Быстрый переход между шагами">${c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}" aria-label="${esc(x.title)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span></a>`).join('')}</nav><div class="case-layout"><article class="work-case">
+ ${head('ШАГ '+(i+1)+' ИЗ '+c.steps.length,s.title,c.mission)}
+ <section class="card unit evidence-unit"><div class="evidence-header"><span aria-hidden="true" class="terminal-dot"></span> ДАННЫЕ ДЛЯ ДИАГНОСТИКИ</div><div class="evidence-body"><h2>Что известно</h2><p>${esc(s.brief)}</p><pre class="evidence"><code>${esc(s.evidence)}</code></pre>${c.id==='service'&&i===0?buttonLink('Повторить на локальном API','#lab','secondary'):''}</div></section>
  <section class="card unit"><p class="eyebrow">ПРОВЕРКА РЕШЕНИЯ</p><h2 id="case-question">${esc(s.question)}</h2><div class="choices" role="group" aria-labelledby="case-question">${s.options.map(([key,title])=>`<button data-choice="${key}" aria-pressed="${status?.selected===key}">${esc(title)}</button>`).join('')}</div><div id="case-feedback" role="status">${renderFeedback(s,status?.selected)}</div>
  <div class="details"><details><summary>Подсказка</summary><p>${esc(s.hint)}</p></details><details><summary>Решебник: ход мысли</summary><p>${esc(s.answer)}</p></details></div></section>
  <section class="card unit"><p class="eyebrow">СВОЙ ХОД МЫСЛИ</p><h2><label for="case-note">Рабочий черновик</label></h2><p id="note-intro">${esc(s.action)} Черновик сохраняется только в этом браузере.</p><textarea id="case-note" maxlength="${NOTES_LIMIT}" aria-describedby="note-intro" placeholder="Запиши факты, гипотезу и следующую проверку…">${esc(status?.note||'')}</textarea></section>
  <div class="bottom-actions">${i?buttonLink('Предыдущий',caseLink(c.id,i-1),'secondary'):buttonLink('Все заявки','#cases','secondary')}${i+1<c.steps.length?buttonLink('Следующий шаг',caseLink(c.id,i+1)):buttonLink('Открыть журнал','#journal')}</div>
- </article></div>`;
+ </article><aside class="card case-outline"><div class="outline-head"><p class="eyebrow">СОДЕРЖАНИЕ КЕЙСА</p><h2>${esc(c.title)}</h2><p class="outline-count">${n} из ${c.steps.length} проверено</p>${progressBar(n,c.steps.length,'Прогресс по кейсу')}</div><nav aria-label="Шаги заявки">${path}</nav><div class="outline-foot">${buttonLink('К списку кейсов','#cases','secondary')}</div></aside></div>`;
 }
 function lab(){
  return `<div class="narrow">${buttonLink('К заявке',caseLink('service',0),'secondary')}${head('ЛОКАЛЬНАЯ ЛАБОРАТОРИЯ','Сервис, который можно сломать','Учебный API на Python, без пакетов и без доступа извне. Повтори диагностику на Fedora или в своей VM, не на рабочем сервере.')}
@@ -137,6 +158,7 @@ function route({focus=true,recordVisit=true}={}){
  else if(view==='journal')main.innerHTML=journal();
  else {selected='desk';main.innerHTML=desk();}
  nav(selected);
+ document.querySelector('#section-name').textContent=({desk:'Моё обучение',map:'Карта профессии',cases:'Кейсы',journal:'Журнал'})[currentTab(selected)]??'Моё обучение';
  if(focus && location.hash){main.focus({preventScroll:true});window.scrollTo(0,0);}
  if(savedCase){
   const c=savedCase,i=stepN,s=c.steps[i];
@@ -145,8 +167,8 @@ function route({focus=true,recordVisit=true}={}){
    change(x=>{const row=caseStep(x,c.id,i);row.selected=key;row.passed=key==='right';});
    main.querySelectorAll('[data-choice]').forEach(a=>a.setAttribute('aria-pressed',String(a===b)));
    main.querySelector('#case-feedback').innerHTML=renderFeedback(s,key);
-   const p=main.querySelector('.case-outline p:not(.eyebrow)');p.textContent=completed(state,c)+' из '+c.steps.length+' проверено';
-   main.querySelector('[aria-current="step"] span').textContent=key==='right'?'✓':String(i+1);
+   const n=completed(state,c);main.querySelector('.outline-count').textContent=n+' из '+c.steps.length+' проверено';main.querySelector('.case-outline progress').value=n;
+   main.querySelectorAll('[aria-current="step"] span').forEach(x=>{x.textContent=key==='right'?'✓':String(i+1);});
   }));
   main.querySelector('#case-note').addEventListener('input',e=>change(x=>{caseStep(x,c.id,i).note=e.target.value.slice(0,NOTES_LIMIT);}));
  }
@@ -165,6 +187,24 @@ main.addEventListener('click',e=>{
 });
 main.addEventListener('change',e=>{if(e.target.dataset.verify)change(s=>s.verified[e.target.dataset.verify]=e.target.checked);});
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();main.focus();main.scrollIntoView();});
+const search=document.querySelector('#search-dialog'),findInput=document.querySelector('#find-input');
+const normalize=q=>q.toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
+function findTopics(){
+ const q=normalize(findInput.value);
+ const results=[
+  ...skills.map(s=>({title:s.title,text:s.summary,href:'#skill/'+s.id,kind:'Тема'})),
+  ...cases.map(c=>({title:c.title,text:c.mission+' '+c.tags.join(' '),href:caseLink(c.id,nextStep(state,c)),kind:'Кейс'}))
+ ];
+ const hits=q?results.filter(r=>q.split(/\s+/).every(word=>normalize(r.title+' '+r.text).includes(word))).slice(0,12):results.slice(0,5);
+ document.querySelector('#find-results').innerHTML=hits.length?`<ul class="search-results">${hits.map(r=>`<li><a href="${r.href}"><span>${esc(r.title)}</span><small>${r.kind}</small></a></li>`).join('')}</ul>`:'<p class="empty">Ничего не найдено.</p>';
+}
+function showSearch(){
+ if(!search.open){findInput.value='';findTopics();search.showModal();findInput.focus();}
+}
+document.querySelector('#open-search').addEventListener('click',showSearch);
+findInput.addEventListener('input',findTopics);
+search.addEventListener('click',e=>{if(e.target.closest('a'))search.close();});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showSearch();}});
 window.addEventListener('hashchange',()=>route());
 window.addEventListener('storage',e=>{if(e.key===KEY && storageReady)try{state=readState(e.newValue,model);if(!document.activeElement?.matches('#case-note'))route({focus:false,recordVisit:false});}catch{showSave('Ошибка чтения журнала',false);}});
 route({focus:false});
