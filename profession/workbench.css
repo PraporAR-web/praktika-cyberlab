@@ -191,3 +191,27 @@ dialog::backdrop{background:#000a}
 .assignment h3{margin-top:.8rem}
 .answer-example{margin:.35rem 0 .8rem}
 .assignment .done-when{margin:.65rem 0 .8rem}
+.training-example{border-left:3px solid #8b6a62}
+.training-example #contacts-result:not(:empty){margin-top:.7rem}
+.training-example #contacts-result p{margin-bottom:0}
+.training-material{font:500 .89rem/1.6 system-ui,sans-serif}
+.training-material code{font:inherit}
+.training-fields{display:grid;gap:.56rem;margin:.9rem 0}
+.training-field{display:grid;gap:.35rem;max-width:31rem}
+.training-field label,.training-check{font-weight:680}
+.training-field input,.training-field select{width:100%;min-height:44px;background:#141415;color:var(--text);border:1px solid #545057;border-radius:.47rem;padding:.54rem .63rem;font:inherit}
+.training-check{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:.4rem .55rem;border:1px solid var(--line);border-radius:.48rem}
+.training-check input{accent-color:var(--accent)}
+.training-result{margin:.75rem 0;padding:.65rem .82rem;border:1px solid #795034;border-radius:.45rem;background:#29201c}
+.training-result.is-ok{background:var(--green-low);border-color:#657d57}
+.training-result pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.3rem 0 .45rem}
+.training-result p{margin:0}
+.exercise details+.training-result,.exercise details+details{margin-top:.45rem}
+.workshop-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:.72rem;align-items:center;padding:.75rem}
+.workshop-row h2{font-size:1.04rem;margin:0 0 .25rem}
+.workshop-row p{margin:0;font-size:.86rem}
+.workshop-row:hover{border-color:#986439}
+.workshop-more p a{color:var(--accent);text-decoration:underline}
+@media(max-width:500px){.workshop-row{grid-template-columns:36px minmax(0,1fr)}.workshop-row .tag{grid-column:2;justify-self:start}}
+#exercise-result{margin-top:.7rem}
+#exercise-result .training-result{margin-bottom:0}

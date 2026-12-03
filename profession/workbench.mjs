@@ -2,9 +2,11 @@ import {blocks, skills, roles, cases} from './content.mjs';
 import {KEY,NOTES_LIMIT,IMPORT_LIMIT,emptyState,readState,caseStep,completed,nextStep,journalSummary,parseJournal,mergeJournal} from './state.mjs';
 import {worked,projectStages} from './learning.mjs';
 import {assignments,caseDirections} from './assignments.mjs';
+import {trainingLabs,normalizeLabInput,evaluateLab} from './labs.mjs';
+import {renderWorkshop,renderExercise,renderLabResult,renderContactsResult} from './training-view.mjs';
 const main=document.querySelector('main');
 const saveStatus=document.querySelector('#save-status');
-const model={skills,roles,cases,worked,stages:projectStages};
+const model={skills,roles,cases,worked,stages:projectStages,labs:trainingLabs};
 let pendingImport=null;
 let state=emptyState(),storageReady=true;
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,7 +38,7 @@ function change(mutator){
  }
  showSave('Изменения только в этой вкладке',false);
 }
-const currentTab = view => ['case','lab'].includes(view)?'cases':view==='skill'?'map':view;
+const currentTab = view => ['case','lab','cases','exercise'].includes(view)?'workshop':view==='skill'?'map':view;
 const nav = view=>document.querySelectorAll('[data-tab]').forEach(a=>{
  if(a.dataset.tab===currentTab(view))a.setAttribute('aria-current','page');
  else a.removeAttribute('aria-current');
@@ -60,12 +62,15 @@ function desk(){
  const ticket=String(cases.indexOf(c)+1).padStart(3,'0');
  const t=state.lastView==='skill'?skills.find(s=>s.id===state.lastSkill):null;
  const project=state.lastView==='project';
- const title=project?'Учебный сервис под наблюдением':t?.title??c.title;
- const label=project?'Итоговый проект':t?'Учебная тема':'Кейс ИС / '+ticket;
- const subtitle=project?'Собери стенд и пройди приёмку по своим доказательствам.':t?t.summary:last?'Шаг '+(step+1)+' из '+c.steps.length+': '+caseDirections[c.id][step].title:'Проверь, почему не открывается отчёт, и подтверди восстановление.';
- const link=project?'#project':t?'#skill/'+t.id:caseLink(c.id,step);
+ const l=trainingLabs.find(x=>x.id===state.lastLab)??trainingLabs[0];
+ const showLab=!state.lastLab||state.lastView==='exercise';
+ const title=showLab?l.title:project?'Учебный сервис под наблюдением':t?.title??c.title;
+ const label=showLab?'Упражнение '+(trainingLabs.indexOf(l)+1)+' из '+trainingLabs.length:project?'Итоговый проект':t?'Учебная тема':'Кейс ИС / '+ticket;
+ const subtitle=showLab?l.goal:project?'Собери стенд и пройди приёмку по своим доказательствам.':t?t.summary:last?'Шаг '+(step+1)+' из '+c.steps.length+': '+caseDirections[c.id][step].title:'Проверь, почему не открывается отчёт, и подтверди восстановление.';
+ const link=showLab?'#exercise/'+l.id:project?'#project':t?'#skill/'+t.id:caseLink(c.id,step);
  const countProject=projectStages.filter(stage=>state.project[stage.id]).length;
- const started=project||t||last;
+ const started=showLab?!!state.lastLab:project||t||last;
+ const labsDone=trainingLabs.filter(x=>state.labs[x.id]?.passed).length;
  return `<header class="page-head desk-head"><h1>Моё обучение</h1><p class="lede">Разработка, эксплуатация и защита информационных систем.</p></header>
  <div class="student-grid">
  <div class="student-main"><section class="section-title"><h2>${started?'Продолжить обучение':'Начать обучение'}</h2></section>
@@ -73,7 +78,7 @@ function desk(){
   <div class="lead-visual" aria-hidden="true"><div class="terminal-art"><div class="terminal-bar"><i></i><i></i><i></i><span>praktika / lab</span></div><div class="terminal-screen"><span><em>$</em> curl /health</span><span class="terminal-ok">HTTP 200</span><span><em>$</em> curl /report</span><span class="terminal-warn">проверь ответ <b>_</b></span></div></div></div>
   <div class="lead-info"><span class="tag enrollment">${esc(label)}</span><h2>${esc(title)}</h2>
   <p>${esc(subtitle)}</p>
-  <div class="lead-bottom"><span>${project?countProject+' из '+projectStages.length+' критериев':t?'Объяснение и практика':done+' из '+c.steps.length+' проверено'}</span>${buttonLink(started?'Продолжить':'Разобрать заявку',link)}</div></div>
+  <div class="lead-bottom"><span>${showLab?l.type==='browser'?'Прямо в браузере':'На твоём компьютере':project?countProject+' из '+projectStages.length+' критериев':t?'Объяснение и практика':done+' из '+c.steps.length+' проверено'}</span>${buttonLink(started?'Продолжить':'Начать упражнение',link)}</div></div>
  </article>
  <section class="path-strip" aria-labelledby="path-title"><div class="section-title section-row"><h2 id="path-title">Мои направления</h2><a href="#map">Вся карта →</a></div><div class="catalog-list">${blocks.map(b=>{
   const items=skills.filter(k=>k.group===b.id), checked=items.filter(k=>state.verified[k.id]).length;
@@ -81,17 +86,18 @@ function desk(){
  }).join('')}</div></section></div>
  <aside class="student-side" aria-label="Прогресс обучения">
   <div class="card progress-panel"><div class="panel-top"><h2>Прогресс</h2><span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 17v-6m5 6V7m5 10V4"/></svg></span></div>
+  <section><div class="stat-line"><span>Упражнения</span><strong>${labsDone} / ${trainingLabs.length}</strong></div>${progressBar(labsDone,trainingLabs.length,'Упражнения выполнены')}</section>
   <section><div class="stat-line"><span>Навыки</span><strong>${known} / ${skills.length}</strong></div>${progressBar(known,skills.length,'Навыки отмечены самостоятельно')}</section>
   <section><div class="stat-line"><span>Рабочие заявки</span><strong>${count} / ${cases.length}</strong></div>${progressBar(count,cases.length,'Заявки проверены')}</section>
   <p class="fine">Навыки отмечаешь сам. Ответы в заявках проверяет тренажёр.</p></div>
-  <div class="card resources-panel"><h2>Учебные материалы</h2><a href="#skill/systems">Начать с основ <span aria-hidden="true">→</span></a><a href="#project">Итоговый проект <span aria-hidden="true">→</span></a><a href="basics.html">Вводные уроки <span aria-hidden="true">→</span></a><a href="practice.html">Банк из 300 задач <span aria-hidden="true">→</span></a><a href="#lab">Локальный учебный API <span aria-hidden="true">→</span></a></div>
+  <div class="card resources-panel"><h2>Учебные материалы</h2><a href="#workshop">Упражнения по порядку <span aria-hidden="true">→</span></a><a href="#cases">Рабочие заявки <span aria-hidden="true">→</span></a><a href="#skill/systems">Начать с основ <span aria-hidden="true">→</span></a><a href="#project">Итоговый проект <span aria-hidden="true">→</span></a><a href="basics.html">Вводные уроки <span aria-hidden="true">→</span></a><a href="practice.html">Банк из 300 задач <span aria-hidden="true">→</span></a><a href="#lab">Локальный учебный API <span aria-hidden="true">→</span></a></div>
  </aside></div>`;
 }
 
 function map(group){
  const role=roles.find(r=>r.id===state.role);
  const scoped=group?blocks.filter(b=>b.id===group):blocks;
- return head('КАРТА ПРОФЕССИИ','Что должен уметь инженер','Учебник, практика и критерий результата для каждого навыка. Начинай с основы или выбери роль, чтобы сфокусировать маршрут.')+
+ return head('КАРТА ПРОФЕССИИ','Справочник по темам','Открывай тему, если хочешь понять, почему работает действие из упражнения. Начать практику можно из раздела «Упражнения».')+
  `<div class="filter" role="group" aria-label="Профессиональное направление">${[['all','Вся карта'],...roles.map(r=>[r.id,r.title])].map(([id,t])=>`<button data-role="${id}" aria-pressed="${state.role===id}">${esc(t)}</button>`).join('')}</div>
  ${role?`<p class="role-summary">${esc(role.text)}</p>`:''}
  ${group?buttonLink('Вся карта','#map','secondary'):''}
@@ -140,12 +146,13 @@ function renderFeedback(s,selected){
 }
 function caseView(c,i){
  const s=c.steps[i], direction=caseDirections[c.id][i], status=state.cases[c.id]?.steps[i], n=completed(state,c);
+ const intro=c.id==='service'&&i<2;
  const path=c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span> ${esc(caseDirections[c.id][j].title)}</a>`).join('');
  return `<div class="case-title"><a href="#cases">Рабочие заявки</a><span aria-hidden="true">/</span><span>${esc(c.title)}</span></div><nav class="compact-steps" aria-label="Быстрый переход между шагами">${c.steps.map((x,j)=>`<a href="${caseLink(c.id,j)}" aria-label="${esc(caseDirections[c.id][j].title)}"${j===i?' aria-current="step"':''}><span>${state.cases[c.id]?.steps[j]?.passed?'✓':j+1}</span></a>`).join('')}</nav><div class="case-layout"><article class="work-case">
  ${head('ШАГ '+(i+1)+' ИЗ '+c.steps.length,direction.title,'Ответ выбираешь по готовым данным. Это не настройка твоего компьютера.')}
- <section class="card unit assignment" aria-labelledby="case-task-title"><h2 id="case-task-title">Что сделать</h2><p>${esc(direction.doNow)}</p></section>
- <section class="card unit evidence-unit"><div class="evidence-header"><span aria-hidden="true" class="terminal-dot"></span> ДАННЫЕ ЗАДАНИЯ</div><div class="evidence-body"><h2>Что известно</h2><p>${esc(s.brief)}</p><pre class="evidence"><code>${esc(s.evidence)}</code></pre>${c.id==='service'&&i===0?buttonLink('Повторить на локальном API','#lab','secondary'):''}</div></section>
- <section class="card unit"><p class="eyebrow">ВЫБЕРИ ОДИН ВАРИАНТ</p><h2 id="case-question">${esc(s.question)}</h2><div class="choices" role="group" aria-labelledby="case-question">${s.options.map(([key,title])=>`<button data-choice="${key}" aria-pressed="${status?.selected===key}">${esc(title)}</button>`).join('')}</div><div id="case-feedback" role="status">${renderFeedback(s,status?.selected)}</div>
+ <section class="card unit assignment" aria-labelledby="case-task-title"><h2 id="case-task-title">Что сделать</h2><p>${esc(intro?(i===0?'У кнопки отчёта сейчас указан один адрес. Сервер по нему не нашёл страницу. Выбери, что именно произошло.':'Кнопка сейчас просит страницу /status, а отчёт лежит по /report. Выбери, что надо поменять, чтобы открыть отчёт.'):direction.doNow)}</p>${intro?buttonLink('Сначала попробовать на самом экране','#exercise/open-report','secondary'):''}</section>
+ <section class="card unit evidence-unit"><div class="evidence-header"><span aria-hidden="true" class="terminal-dot"></span> ДАННЫЕ ЗАДАНИЯ</div><div class="evidence-body"><h2>Что известно</h2>${intro?`<p><strong>Что просит кнопка:</strong> /status.</p><p><strong>${i===0?'Что ответил сервер':'По какому адресу действительно лежит отчёт'}:</strong> ${i===0?'404: такой страницы в этом кейсе нет.':'/report. При проверке этот адрес вернул сам отчёт.'}</p><details><summary>Посмотреть технические детали</summary><pre class="evidence"><code>${esc(s.evidence)}</code></pre></details>`:`<p>${esc(s.brief)}</p><pre class="evidence"><code>${esc(s.evidence)}</code></pre>`}${c.id==='service'&&i===0?buttonLink('Повторить на локальном API','#lab','secondary'):''}</div></section>
+ <section class="card unit"><p class="eyebrow">ВЫБЕРИ ОДИН ВАРИАНТ</p><h2 id="case-question">${esc(s.question)}</h2><div class="choices" role="group" aria-labelledby="case-question">${s.options.map(([key,title])=>`<button data-choice="${key}" aria-pressed="${status?.selected===key}">${esc(intro&&i===1?({bind:'Менять, откуда доступен сервер',firewall:'Отключить фильтр сетевого трафика',right:'Поменять адрес в настройках кнопки с /status на /report'})[key]:title)}</button>`).join('')}</div><div id="case-feedback" role="status">${renderFeedback(s,status?.selected)}</div>
  <div class="details"><details><summary>Подсказка</summary><p>${esc(s.hint)}</p></details><details><summary>Разобрать правильный ответ</summary><p>${esc(s.answer)}</p></details></div></section>
  <section class="card unit"><p class="eyebrow">СВОЙ ХОД МЫСЛИ</p><h2><label for="case-note">Рабочий черновик</label></h2><p id="note-intro">${esc(direction.format)} Писать не обязательно. Черновик сохраняется в этом браузере.</p><textarea id="case-note" maxlength="${NOTES_LIMIT}" aria-describedby="note-intro" placeholder="Запиши факты, гипотезу и следующую проверку…">${esc(status?.note||'')}</textarea></section>
  <div class="bottom-actions">${i?buttonLink('Предыдущий',caseLink(c.id,i-1),'secondary'):buttonLink('Все заявки','#cases','secondary')}${i+1<c.steps.length?buttonLink('Следующий шаг',caseLink(c.id,i+1)):buttonLink('Открыть журнал','#journal')}</div>
@@ -172,10 +179,12 @@ function journal(){
  const active=cases.filter(c=>state.cases[c.id]&&Object.values(state.cases[c.id].steps).some(x=>x.selected||x.note.trim()));
  const anySkills=skills.filter(s=>state.verified[s.id]);
  const counts=journalSummary(state), lessonRows=skills.filter(x=>Number.isInteger(state.quiz[x.id]));
+ const labRows=trainingLabs.filter(x=>state.labs[x.id]);
  return head('ЛИЧНОЕ РАБОЧЕЕ МЕСТО','Журнал','Здесь видны ответы, открытые заявки и черновики. Данные не отправляются на сервер. Журнал можно перенести в другой браузер.')+
  `<div class="actions"><button type="button" class="primary" data-export>Скачать журнал JSON</button><button type="button" class="secondary" data-import>Импортировать журнал</button><input id="journal-file" type="file" accept=".json,application/json" hidden></div><p id="journal-status" class="fine" role="status"></p>
  <p class="fine">Импорт добавляет записи. Если два черновика различаются, остаётся местный. Старый банк задач хранит прогресс отдельно.</p>
  ${active.length?active.map(c=>`<section class="card unit journal-entry"><p class="eyebrow">${completed(state,c)} ИЗ ${c.steps.length} ШАГОВ ПРОВЕРЕНО</p><h2>${esc(c.title)}</h2><ul>${c.steps.map((x,i)=>[x,i,state.cases[c.id].steps[i]]).filter(([,i,s])=>s?.note.trim()||s?.selected).map(([s,i,d])=>`<li><a href="${caseLink(c.id,i)}">${esc(caseDirections[c.id][i].title)}</a> · ${d.passed?'Ответ верный':d.selected?'Нужна проверка':'Есть черновик'}${d.note.trim()?`<p>${esc(d.note)}</p>`:''}</li>`).join('')}</ul></section>`).join(''):'<p class="empty">Записей пока нет. Открой заявку, чтобы сделать первую запись.</p>'}
+ <section class="card unit"><h2>Упражнения</h2>${labRows.length?`<ul>${labRows.map(l=>`<li><a class="source" href="#exercise/${l.id}">${esc(l.title)}</a> · ${state.labs[l.id].passed?'Выполнено':'Начато'}</li>`).join('')}</ul>`:'<p>Пока нет выполненных упражнений.</p>'}</section>
  <section class="card unit"><h2>Ответы в темах</h2>${lessonRows.length?`<ul>${lessonRows.map(x=>`<li><a class="source" href="#skill/${x.id}">${esc(x.title)}</a> · ${state.quiz[x.id]===worked[x.id].right?'Верно':'Нужна проверка'}</li>`).join('')}</ul>`:'<p>Пока нет ответов.</p>'}</section>
  <section class="card unit"><h2>Подтверждённая тобой практика</h2>${anySkills.length?`<ul>${anySkills.map(s=>`<li><a class="source" href="#skill/${s.id}">${esc(s.title)}</a></li>`).join('')}</ul>`:'<p>Пока ничего не отмечено. Отметка появляется после самопроверки в теме.</p>'}<p><a class="source" href="#project">Итоговый проект</a>: ${counts.project} из ${projectStages.length} критериев.</p></section>`;
 }
@@ -195,12 +204,22 @@ function route({focus=true,recordVisit=true}={}){
   else{selected='map';main.innerHTML=map();}
  }else if(view==='map')main.innerHTML=map(blocks.some(b=>b.id===id)?id:null);
  else if(view==='cases')main.innerHTML=caseList();
+ else if(view==='workshop')main.innerHTML=renderWorkshop(state);
+ else if(view==='exercise'){
+  const exercise=trainingLabs.find(l=>l.id===id);
+  if(!exercise){selected='workshop';main.innerHTML=renderWorkshop(state);}
+  else{
+   if(recordVisit&&(state.lastLab!==id||state.lastView!=='exercise'))change(x=>{x.lastLab=id;x.lastView='exercise';});
+   main.innerHTML=renderExercise(exercise,state);
+   bindExercise(exercise);
+  }
+ }
  else if(view==='lab')main.innerHTML=lab();
  else if(view==='journal')main.innerHTML=journal();
  else if(view==='project'){if(recordVisit&&state.lastView!=='project')change(x=>x.lastView='project');main.innerHTML=projectView();}
  else {selected='desk';main.innerHTML=desk();}
  nav(selected);
- document.querySelector('#section-name').textContent=({desk:'Моё обучение',map:'Карта профессии',cases:'Кейсы',journal:'Журнал',project:'Проект'})[currentTab(selected)]??'Моё обучение';
+ document.querySelector('#section-name').textContent=({desk:'Моё обучение',map:'Карта профессии',workshop:'Упражнения',journal:'Журнал',project:'Проект'})[currentTab(selected)]??'Моё обучение';
  if(focus && location.hash){main.focus({preventScroll:true});window.scrollTo(0,0);}
  if(savedCase){
   const c=savedCase,i=stepN,s=c.steps[i];
@@ -214,6 +233,21 @@ function route({focus=true,recordVisit=true}={}){
   }));
   main.querySelector('#case-note').addEventListener('input',e=>change(x=>{caseStep(x,c.id,i).note=e.target.value.slice(0,NOTES_LIMIT);}));
  }
+}
+
+function bindExercise(lab){
+ const form=main.querySelector('#exercise-form'), output=main.querySelector('#exercise-result');
+ const values=()=>normalizeLabInput(lab,Object.fromEntries(lab.fields.map(f=>[f.key,f.type==='checkbox'?form.elements[f.key].checked:form.elements[f.key].value])));
+ const saveAttempt=(submitted)=>{
+  const input=values(), result=submitted?evaluateLab(lab.id,input):null;
+  change(x=>{x.labs[lab.id]={input,submitted,passed:result?.ok===true};});
+  output.innerHTML=renderLabResult(result);
+  const marker=main.querySelector('.case-outline [aria-current="step"] span');
+  if(marker)marker.textContent=result?.ok?'✓':String(trainingLabs.indexOf(lab)+1);
+ };
+ form.addEventListener('input',()=>saveAttempt(false));
+ form.addEventListener('submit',e=>{e.preventDefault();saveAttempt(true);output.scrollIntoView({block:'nearest'});});
+ main.querySelectorAll('[data-contacts]').forEach(b=>b.addEventListener('click',()=>{main.querySelector('#contacts-result').innerHTML=renderContactsResult(b.dataset.contacts);}));
 }
 main.addEventListener('click',e=>{
  const b=e.target.closest('button');
@@ -257,7 +291,7 @@ main.addEventListener('change',async e=>{
    if(location.hash!=='#journal')return;
    const c=journalSummary(imported), n=mergeJournal(state,imported).noteConflicts;
    pendingImport=imported;
-   document.querySelector('#import-details').textContent='В файле: '+c.notes+' черновиков, '+c.answered+' ответов по кейсам, '+c.lessons+' ответов по темам и '+c.project+' отметок проекта.';
+   document.querySelector('#import-details').textContent='В файле: '+c.notes+' черновиков, '+c.answered+' ответов по кейсам, '+c.lessons+' ответов по темам, '+c.labs+' выполненных упражнений и '+c.project+' отметок проекта.';
    document.querySelector('#import-conflicts').textContent=n?'Различающихся черновиков: '+n+'. Текущие версии останутся неизменными.':'Текущие записи не будут удалены.';
    importDialog.showModal();
   } catch(err){journalStatus(err.message,true);}
@@ -280,6 +314,7 @@ function findTopics(){
  const q=normalize(findInput.value);
  const results=[
   ...skills.map(s=>({title:s.title,text:s.summary,href:'#skill/'+s.id,kind:'Тема'})),
+  ...trainingLabs.map(l=>({title:l.title,text:l.goal,href:'#exercise/'+l.id,kind:'Упражнение'})),
   ...cases.map(c=>({title:c.title,text:c.mission+' '+c.tags.join(' '),href:caseLink(c.id,nextStep(state,c)),kind:'Кейс'}))
  ];
  const hits=q?results.filter(r=>q.split(/\s+/).every(word=>normalize(r.title+' '+r.text).includes(word))).slice(0,12):results.slice(0,5);
@@ -293,5 +328,5 @@ findInput.addEventListener('input',findTopics);
 search.addEventListener('click',e=>{if(e.target.closest('a'))search.close();});
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showSearch();}});
 window.addEventListener('hashchange',()=>route());
-window.addEventListener('storage',e=>{if(e.key===KEY && storageReady)try{state=readState(e.newValue,model);if(!document.activeElement?.matches('#case-note'))route({focus:false,recordVisit:false});}catch{showSave('Ошибка чтения журнала',false);}});
+window.addEventListener('storage',e=>{if(e.key===KEY && storageReady)try{state=readState(e.newValue,model);if(!document.activeElement?.matches('#case-note, #exercise-form input, #exercise-form select'))route({focus:false,recordVisit:false});}catch{showSave('Ошибка чтения журнала',false);}});
 route({focus:false});

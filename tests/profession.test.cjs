@@ -81,7 +81,7 @@ test('journal imports v1 export and new envelope and retains local conflicts', a
   assert.equal(result.state.cases.service.steps[1].note,'новый');
   assert.equal(result.state.lastSkill,'linux');
   assert.equal(result.state.quiz.linux,2);
-  assert.deepEqual(journalSummary(result.state),{checked:1,answered:1,notes:2,lessons:1,project:1});
+  assert.deepEqual(journalSummary(result.state),{checked:1,answered:1,notes:2,lessons:1,project:1,labs:0});
   assert.equal(local.project.map,undefined);
 });
 test('invalid, oversized or wrong-format files are refused before merging', async () => {
