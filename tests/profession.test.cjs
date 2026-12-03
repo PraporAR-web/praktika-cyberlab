@@ -12,7 +12,7 @@ test('each professional skill has a lesson, lab and acceptance criterion', async
 });
 test('all case steps have one answer and a separate guided solution', async () => {
   const {cases,skills} = await content;
-  assert.equal(cases.length,5);
+  assert.equal(cases.length,7);
   for(const c of cases){
     assert.ok(c.steps.length>=2);
     assert.ok(c.skills.every(id=>skills.some(s=>s.id===id)));
@@ -46,4 +46,49 @@ test('invalid tickets, fake marks and unknown roles cannot become valid state', 
   assert.deepEqual(r.cases.service.steps[0],{selected:null,passed:false,note:''});
   assert.equal(r.cases.service.steps[1].passed,false);
   assert.throws(()=>readState('{}',model));
+});
+
+test('every skill has a realistic worked example and a graded question', async () => {
+  const {skills}=await content;
+  const {worked,projectStages}=await import('../profession/learning.mjs');
+  assert.deepEqual(Object.keys(worked).sort(),skills.map(s=>s.id).sort());
+  assert.equal(new Set(projectStages.map(s=>s.id)).size,5);
+  for(const entry of Object.values(worked)){
+    assert.equal(entry.options.length,3);
+    assert.ok(entry.walkthrough.length>=3&&entry.trace&&entry.hint&&entry.explain);
+    assert.ok(Number.isInteger(entry.right)&&entry.options[entry.right]);
+  }
+});
+test('journal imports v1 export and new envelope and retains local conflicts', async () => {
+  const base=await content;
+  const {worked,projectStages:stages}=await import('../profession/learning.mjs');
+  const model={...base,worked,stages};
+  const {emptyState,caseStep,parseJournal,mergeJournal,journalSummary}=await storage;
+  const local=emptyState(),other=emptyState();
+  local.lastView='skill';local.lastSkill='linux';local.quiz.linux=2;
+  caseStep(local,'service',0).note='местный';
+  const conflicting=caseStep(other,'service',0);
+  conflicting.note='из файла';conflicting.selected='right';conflicting.passed=true;
+  caseStep(other,'service',1).note='новый';
+  other.project.map=true;other.verified.windows=true;
+  const portable=JSON.stringify({format:'praktika-journal',version:1,data:other});
+  const imported=parseJournal(portable,model);
+  assert.deepEqual(imported,parseJournal(JSON.stringify(other),model));
+  const result=mergeJournal(local,imported);
+  assert.equal(result.noteConflicts,1);
+  assert.equal(result.state.cases.service.steps[0].note,'местный');
+  assert.equal(result.state.cases.service.steps[0].passed,true);
+  assert.equal(result.state.cases.service.steps[1].note,'новый');
+  assert.equal(result.state.lastSkill,'linux');
+  assert.equal(result.state.quiz.linux,2);
+  assert.deepEqual(journalSummary(result.state),{checked:1,answered:1,notes:2,lessons:1,project:1});
+  assert.equal(local.project.map,undefined);
+});
+test('invalid, oversized or wrong-format files are refused before merging', async () => {
+  const {parseJournal,emptyState,IMPORT_LIMIT}=await storage;
+  const model=await content;
+  for(const raw of ['{}','{ broken','{"format":"unrelated","version":1,"data":{}}',JSON.stringify({...emptyState(),cases:{service:{steps:{0:{note:null}}}}})]){
+    assert.throws(()=>parseJournal(raw,model),/не журнал|повреждён/);
+  }
+  assert.throws(()=>parseJournal('a'.repeat(IMPORT_LIMIT+1),model),/большой/);
 });

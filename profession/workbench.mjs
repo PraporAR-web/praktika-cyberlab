@@ -1,8 +1,10 @@
 import {blocks, skills, roles, cases} from './content.mjs';
-import {KEY,NOTES_LIMIT,emptyState,readState,caseStep,completed,nextStep} from './state.mjs';
+import {KEY,NOTES_LIMIT,IMPORT_LIMIT,emptyState,readState,caseStep,completed,nextStep,journalSummary,parseJournal,mergeJournal} from './state.mjs';
+import {worked,projectStages} from './learning.mjs';
 const main=document.querySelector('main');
 const saveStatus=document.querySelector('#save-status');
-const model={skills,roles,cases};
+const model={skills,roles,cases,worked,stages:projectStages};
+let pendingImport=null;
 let state=emptyState(),storageReady=true;
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const escList=values=>values.map(v=>`<li>${esc(v)}</li>`).join('');
@@ -55,14 +57,22 @@ function desk(){
  const known=Object.values(state.verified).filter(Boolean).length;
  const count=cases.filter(x=>completed(state,x)===x.steps.length).length, done=completed(state,c);
  const ticket=String(cases.indexOf(c)+1).padStart(3,'0');
+ const t=state.lastView==='skill'?skills.find(s=>s.id===state.lastSkill):null;
+ const project=state.lastView==='project';
+ const title=project?'Учебный сервис под наблюдением':t?.title??c.title;
+ const label=project?'Итоговый проект':t?'Учебная тема':'Кейс ИС / '+ticket;
+ const subtitle=project?'Собери стенд и пройди приёмку по своим доказательствам.':t?t.summary:last?'Шаг '+(step+1)+' из '+c.steps.length+': '+c.steps[step].title:'Проверь, почему не открывается отчёт, и подтверди восстановление.';
+ const link=project?'#project':t?'#skill/'+t.id:caseLink(c.id,step);
+ const countProject=projectStages.filter(stage=>state.project[stage.id]).length;
+ const started=project||t||last;
  return `<header class="page-head desk-head"><h1>Моё обучение</h1><p class="lede">Разработка, эксплуатация и защита информационных систем.</p></header>
  <div class="student-grid">
- <div class="student-main"><section class="section-title"><h2>${last?'Продолжить обучение':'Начать обучение'}</h2></section>
+ <div class="student-main"><section class="section-title"><h2>${started?'Продолжить обучение':'Начать обучение'}</h2></section>
  <article class="card lead-course">
   <div class="lead-visual" aria-hidden="true"><div class="terminal-art"><div class="terminal-bar"><i></i><i></i><i></i><span>praktika / lab</span></div><div class="terminal-screen"><span><em>$</em> curl /health</span><span class="terminal-ok">HTTP 200</span><span><em>$</em> curl /report</span><span class="terminal-warn">проверь ответ <b>_</b></span></div></div></div>
-  <div class="lead-info"><span class="tag enrollment">Кейс ИС / ${ticket}</span><h2>${esc(c.title)}</h2>
-  <p>${last?esc('Шаг '+(step+1)+' из '+c.steps.length+': '+c.steps[step].title):'Проверь, почему не открывается отчёт, и подтверди восстановление.'}</p>
-  <div class="lead-bottom"><span>${done} из ${c.steps.length} проверено</span>${buttonLink(last?'Продолжить':'Разобрать заявку',caseLink(c.id,step))}</div></div>
+  <div class="lead-info"><span class="tag enrollment">${esc(label)}</span><h2>${esc(title)}</h2>
+  <p>${esc(subtitle)}</p>
+  <div class="lead-bottom"><span>${project?countProject+' из '+projectStages.length+' критериев':t?'Объяснение и практика':done+' из '+c.steps.length+' проверено'}</span>${buttonLink(started?'Продолжить':'Разобрать заявку',link)}</div></div>
  </article>
  <section class="path-strip" aria-labelledby="path-title"><div class="section-title section-row"><h2 id="path-title">Мои направления</h2><a href="#map">Вся карта →</a></div><div class="catalog-list">${blocks.map(b=>{
   const items=skills.filter(k=>k.group===b.id), checked=items.filter(k=>state.verified[k.id]).length;
@@ -73,7 +83,7 @@ function desk(){
   <section><div class="stat-line"><span>Навыки</span><strong>${known} / ${skills.length}</strong></div>${progressBar(known,skills.length,'Навыки отмечены самостоятельно')}</section>
   <section><div class="stat-line"><span>Рабочие заявки</span><strong>${count} / ${cases.length}</strong></div>${progressBar(count,cases.length,'Заявки проверены')}</section>
   <p class="fine">Навыки отмечаешь сам. Ответы в заявках проверяет тренажёр.</p></div>
-  <div class="card resources-panel"><h2>Учебные материалы</h2><a href="basics.html">Вводные уроки <span aria-hidden="true">→</span></a><a href="practice.html">Банк из 300 задач <span aria-hidden="true">→</span></a><a href="#lab">Локальный учебный API <span aria-hidden="true">→</span></a></div>
+  <div class="card resources-panel"><h2>Учебные материалы</h2><a href="#skill/systems">Начать с основ <span aria-hidden="true">→</span></a><a href="#project">Итоговый проект <span aria-hidden="true">→</span></a><a href="basics.html">Вводные уроки <span aria-hidden="true">→</span></a><a href="practice.html">Банк из 300 задач <span aria-hidden="true">→</span></a><a href="#lab">Локальный учебный API <span aria-hidden="true">→</span></a></div>
  </aside></div>`;
 }
 
@@ -91,15 +101,25 @@ function map(group){
  ${group&&role&&!skills.some(s=>s.group===group&&role.skills.includes(s.id))?'<p class="empty">В этом блоке нет тем выбранной роли. Выбери «Вся карта», чтобы показать все навыки.</p>':''}`;
 }
 function skillView(s){
- const linked=cases.filter(c=>c.skills.includes(s.id));
+ const linked=cases.filter(c=>c.skills.includes(s.id)), ex=worked[s.id];
  const siblings=skills.filter(x=>x.group===s.group);
  const next=siblings[siblings.indexOf(s)+1];
  return `<div class="narrow">${buttonLink('К карте профессии','#map','secondary')}${head(blocks.find(b=>b.id===s.group).title,s.title,s.summary)}
  <section class="card unit"><p class="eyebrow">РАЗБОР</p><h2>Как это устроено</h2><ul>${escList(s.principles)}</ul>${s.resource?`<p class="source"><a href="${s.resource[1]}">${esc(s.resource[0])} →</a></p>`:''}</section>
+ <section class="card unit"><p class="eyebrow">РАБОЧИЙ ПРИМЕР</p><h2>Разбор по шагам</h2><p>${esc(ex.scenario)}</p><pre class="evidence"><code>${esc(ex.trace)}</code></pre><ol class="walkthrough">${escList(ex.walkthrough)}</ol></section>
+ <section class="card unit"><p class="eyebrow">ПРОВЕРКА ПОНИМАНИЯ</p><h2 id="skill-question">${esc(ex.question)}</h2><div class="choices" role="group" aria-labelledby="skill-question">${ex.options.map((label,j)=>`<button data-lesson="${s.id}" data-option="${j}" aria-pressed="${state.quiz[s.id]===j}">${esc(label)}</button>`).join('')}</div>
+ <div id="lesson-feedback" role="status">${lessonResponse(ex,state.quiz[s.id])}</div><details><summary>Подсказка к практике</summary><p>${esc(ex.hint)}</p></details></section>
  <section class="card unit"><p class="eyebrow">ЗАДАНИЕ НА СТЕНДЕ</p><h2>Проверь на практике</h2><p>${esc(s.exercise)}</p><div class="criterion"><h3>Как понять, что умеешь</h3><p>${esc(s.proof)}</p></div><label class="self"><input type="checkbox" data-verify="${s.id}" ${state.verified[s.id]?'checked':''}> Могу повторить и объяснить результат без подсказки</label><p class="fine">Это твоя самопроверка, не автоматическая оценка.</p></section>
+ ${['python','api'].includes(s.id)?`<section class="card unit"><h2>Проверка на твоём компьютере</h2><p>Скачай готовый пример на выдуманных данных. Запусти python3 data_practice.py, затем испорти одну границу и проверь, что тест упадёт. Никаких внешних пакетов не нужно.</p><a class="secondary" href="labs/data_practice.py" download>Скачать data_practice.py ↓</a></section>`:''}
  ${linked.length?`<section class="card unit"><p class="eyebrow">РАБОЧИЙ КЕЙС</p><div class="actions">${linked.map(c=>buttonLink(c.title,caseLink(c.id,nextStep(state,c)),'secondary')).join('')}</div></section>`:''}
  ${next?buttonLink('Следующая тема: '+next.title,'#skill/'+next.id):''}</div>`;
 }
+function lessonResponse(ex,i){
+ if(!Number.isInteger(i))return '';
+ const correct=i===ex.right;
+ return `<p class="feedback" data-result="${correct?'correct':'retry'}">${correct?'Верно. ':'Проверь рассуждение. '}${esc(ex.explain)}</p>`;
+}
+
 function caseList(){
  return head('ТРЕНАЖЁР','Рабочие заявки','Разбери симптомы, собери доказательства и передай решение. Подсказка и решебник открываются отдельно. Прохождение можно прервать в любой момент.')+
  `<div class="grid two">${cases.map((c,i)=>{
@@ -131,14 +151,26 @@ curl -i http://127.0.0.1:8080/status
 ss -ltn</code></pre><details><summary>Как сверить результат</summary><p>/health и /report отвечают 200, неверный путь /status возвращает 404. После остановки Ctrl+C запрос не получит HTTP-ответ, если этот порт не занял другой процесс.</p></details></section>
  <section class="card unit"><p class="eyebrow">03 / ВОССТАНОВЛЕНИЕ</p><h2>Проверь не только /health</h2><p>Останови учебный процесс и запусти версию с синтетическим отказом. Какая конкретно операция недоступна? Верни нормальный запуск и повтори оба контрольных запроса.</p><pre class="evidence"><code>python3 status_api.py --port 8080 --scenario report-down</code></pre><details><summary>Критерий приёмки</summary><p>В сломанном сценарии /health отвечает 200, а /report — 503. В нормальном оба отвечают 200. Объясни, почему зелёная проверка процесса не доказывает доступность отчёта, и внеси вывод в журнал заявки.</p></details></section></div>`;
 }
+function projectView(){
+ const done=projectStages.filter(x=>state.project[x.id]).length;
+ return head('ИТОГОВЫЙ ПРОЕКТ','Учебный сервис под наблюдением','Собери одну систему, которую можно запустить, диагностировать и восстановить. Используй синтетические данные и стенд, а не рабочий сервер.')+
+ `<div class="case-layout"><div><section class="card unit"><h2>Задание</h2><p>Представь, что тебе передали отчётный сервис. Оформи его как рабочий проект: запускается с чистой копии, отдаёт сводку, имеет понятные проверки и восстанавливается после учебного отказа.</p><div class="actions">${buttonLink('Запустить учебный API','#lab','secondary')}${buttonLink('Разобрать первый отказ','#case/service/1','secondary')}</div></section>
+ ${projectStages.map((s,i)=>`<section class="card unit"><p class="eyebrow">ЭТАП ${i+1}</p><h2>${esc(s.title)}</h2><p>${esc(s.goal)}</p><div class="criterion"><h3>Как доказать результат</h3><p>${esc(s.proof)}</p></div><p class="fine">Артефакт: ${esc(s.artifact)}</p><p><a class="source" href="#skill/${s.topic}">Открыть связанную тему →</a></p><label class="self"><input type="checkbox" data-project="${s.id}" ${state.project[s.id]?'checked':''}> Критерий подтверждён на моём стенде</label></section>`).join('')}</div>
+ <aside class="card case-outline"><div class="outline-head"><p class="eyebrow">ПРИЁМКА</p><h2>Доказательства</h2><p id="project-count">${done} из ${projectStages.length} подтверждено тобой</p>${progressBar(done,projectStages.length,'Самопроверка итогового проекта')}</div><div class="outline-foot"><p class="fine">Отметки — самооценка, не автоматическая проверка. Сохрани результаты в своём репозитории без секретов, адресов и рабочих логов.</p>${buttonLink('К журналу','#journal','secondary')}</div></aside></div>`;
+}
+
 function journal(){
  const active=cases.filter(c=>state.cases[c.id]&&Object.values(state.cases[c.id].steps).some(x=>x.selected||x.note.trim()));
  const anySkills=skills.filter(s=>state.verified[s.id]);
- return head('ЛИЧНОЕ РАБОЧЕЕ МЕСТО','Журнал','Здесь видны ответы, открытые заявки и черновики. Данные не отправляются на сервер; копию можно скачать.')+
- `<div class="actions"><button type="button" class="primary" data-export>Скачать копию журнала ↓</button><a class="secondary" href="practice.html" aria-label="Открыть прежний практикум">Прежний практикум →</a></div>
+ const counts=journalSummary(state), lessonRows=skills.filter(x=>Number.isInteger(state.quiz[x.id]));
+ return head('ЛИЧНОЕ РАБОЧЕЕ МЕСТО','Журнал','Здесь видны ответы, открытые заявки и черновики. Данные не отправляются на сервер. Журнал можно перенести в другой браузер.')+
+ `<div class="actions"><button type="button" class="primary" data-export>Скачать журнал JSON</button><button type="button" class="secondary" data-import>Импортировать журнал</button><input id="journal-file" type="file" accept=".json,application/json" hidden></div><p id="journal-status" class="fine" role="status"></p>
+ <p class="fine">Импорт добавляет записи. Если два черновика различаются, остаётся местный. Старый банк задач хранит прогресс отдельно.</p>
  ${active.length?active.map(c=>`<section class="card unit journal-entry"><p class="eyebrow">${completed(state,c)} ИЗ ${c.steps.length} ШАГОВ ПРОВЕРЕНО</p><h2>${esc(c.title)}</h2><ul>${c.steps.map((x,i)=>[x,i,state.cases[c.id].steps[i]]).filter(([,i,s])=>s?.note.trim()||s?.selected).map(([s,i,d])=>`<li><a href="${caseLink(c.id,i)}">${esc(s.title)}</a> · ${d.passed?'Ответ верный':d.selected?'Нужна проверка':'Есть черновик'}${d.note.trim()?`<p>${esc(d.note)}</p>`:''}</li>`).join('')}</ul></section>`).join(''):'<p class="empty">Записей пока нет. Открой заявку, чтобы сделать первую запись.</p>'}
- <section class="card unit"><h2>Подтверждённая тобой практика</h2>${anySkills.length?`<ul>${anySkills.map(s=>`<li><a href="#skill/${s.id}">${esc(s.title)}</a></li>`).join('')}</ul>`:'<p>Пока ничего не отмечено. Отметка появляется после самопроверки в теме.</p>'}</section>`;
+ <section class="card unit"><h2>Ответы в темах</h2>${lessonRows.length?`<ul>${lessonRows.map(x=>`<li><a class="source" href="#skill/${x.id}">${esc(x.title)}</a> · ${state.quiz[x.id]===worked[x.id].right?'Верно':'Нужна проверка'}</li>`).join('')}</ul>`:'<p>Пока нет ответов.</p>'}</section>
+ <section class="card unit"><h2>Подтверждённая тобой практика</h2>${anySkills.length?`<ul>${anySkills.map(s=>`<li><a class="source" href="#skill/${s.id}">${esc(s.title)}</a></li>`).join('')}</ul>`:'<p>Пока ничего не отмечено. Отметка появляется после самопроверки в теме.</p>'}<p><a class="source" href="#project">Итоговый проект</a>: ${counts.project} из ${projectStages.length} критериев.</p></section>`;
 }
+
 function route({focus=true,recordVisit=true}={}){
  const [view,id,part]=location.hash.slice(1).split('/');
  let selected=view, savedCase, stepN;
@@ -146,19 +178,20 @@ function route({focus=true,recordVisit=true}={}){
   const c=cases.find(x=>x.id===id);const i=Number(part)-1;
   if(c && Number.isInteger(i) && i>=0 && i<c.steps.length){
    savedCase=c;stepN=i;
-   if(recordVisit && (state.last?.id!==c.id || state.last?.step!==i))change(s=>s.last={id:c.id,step:i});main.innerHTML=caseView(c,i);
+   if(recordVisit && (state.last?.id!==c.id || state.last?.step!==i || state.lastView!=='case'))change(s=>{s.last={id:c.id,step:i};s.lastView='case';});main.innerHTML=caseView(c,i);
   }else{selected='cases';main.innerHTML=caseList();}
  }else if(view==='skill'){
   const s=skills.find(x=>x.id===id);
-  if(s){if(recordVisit&&!state.visited[s.id])change(x=>x.visited[s.id]=true);main.innerHTML=skillView(s);}
+  if(s){if(recordVisit&&(state.lastSkill!==s.id||state.lastView!=='skill'))change(x=>{x.visited[s.id]=true;x.lastSkill=s.id;x.lastView='skill';});main.innerHTML=skillView(s);}
   else{selected='map';main.innerHTML=map();}
  }else if(view==='map')main.innerHTML=map(blocks.some(b=>b.id===id)?id:null);
  else if(view==='cases')main.innerHTML=caseList();
  else if(view==='lab')main.innerHTML=lab();
  else if(view==='journal')main.innerHTML=journal();
+ else if(view==='project'){if(recordVisit&&state.lastView!=='project')change(x=>x.lastView='project');main.innerHTML=projectView();}
  else {selected='desk';main.innerHTML=desk();}
  nav(selected);
- document.querySelector('#section-name').textContent=({desk:'Моё обучение',map:'Карта профессии',cases:'Кейсы',journal:'Журнал'})[currentTab(selected)]??'Моё обучение';
+ document.querySelector('#section-name').textContent=({desk:'Моё обучение',map:'Карта профессии',cases:'Кейсы',journal:'Журнал',project:'Проект'})[currentTab(selected)]??'Моё обучение';
  if(focus && location.hash){main.focus({preventScroll:true});window.scrollTo(0,0);}
  if(savedCase){
   const c=savedCase,i=stepN,s=c.steps[i];
@@ -181,11 +214,56 @@ main.addEventListener('click',e=>{
   route({focus:false});main.querySelector(`[data-role="${id}"]`)?.focus();
  }
  if(b.hasAttribute('data-export')){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify({format:'praktika-journal',version:1,data:state},null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='praktika-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
  }
+ if(b.dataset.lesson){
+  const id=b.dataset.lesson,n=Number(b.dataset.option);
+  change(x=>x.quiz[id]=n);
+  main.querySelectorAll('[data-lesson]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  main.querySelector('#lesson-feedback').innerHTML=lessonResponse(worked[id],n);
+ }
+ if(b.hasAttribute('data-import'))main.querySelector('#journal-file')?.click();
 });
-main.addEventListener('change',e=>{if(e.target.dataset.verify)change(s=>s.verified[e.target.dataset.verify]=e.target.checked);});
+function journalStatus(message,error=false){
+ const el=document.querySelector('#journal-status');
+ if(el){el.textContent=message;el.dataset.error=String(error);}
+}
+const importDialog=document.querySelector('#import-dialog');
+main.addEventListener('change',async e=>{
+ const target=e.target;
+ if(target.dataset.verify)change(s=>s.verified[target.dataset.verify]=target.checked);
+ if(target.dataset.project){
+  change(s=>s.project[target.dataset.project]=target.checked);
+  const n=projectStages.filter(x=>state.project[x.id]).length;
+  main.querySelector('#project-count').textContent=n+' из '+projectStages.length+' подтверждено тобой';
+  main.querySelector('.case-outline progress').value=n;
+ }
+ if(target.id==='journal-file'){
+  const file=target.files?.[0];target.value='';
+  if(!file)return;
+  try {
+   if(file.size>IMPORT_LIMIT)throw Error('Файл журнала слишком большой.');
+   const imported=parseJournal(await file.text(),model);
+   if(location.hash!=='#journal')return;
+   const c=journalSummary(imported), n=mergeJournal(state,imported).noteConflicts;
+   pendingImport=imported;
+   document.querySelector('#import-details').textContent='В файле: '+c.notes+' черновиков, '+c.answered+' ответов по кейсам, '+c.lessons+' ответов по темам и '+c.project+' отметок проекта.';
+   document.querySelector('#import-conflicts').textContent=n?'Различающихся черновиков: '+n+'. Текущие версии останутся неизменными.':'Текущие записи не будут удалены.';
+   importDialog.showModal();
+  } catch(err){journalStatus(err.message,true);}
+ }
+});
+importDialog.addEventListener('close',()=>pendingImport=null);
+document.querySelector('#confirm-import').addEventListener('click',()=>{
+ if(!pendingImport)return;
+ const incoming=pendingImport; let conflicts=0;
+ change(latest=>{const merged=mergeJournal(latest,incoming);conflicts=merged.noteConflicts;Object.assign(latest,merged.state);});
+ importDialog.close();
+ route({focus:false});
+ journalStatus(storageReady?'Записи добавлены.'+(conflicts?' Локальные версии конфликтующих черновиков оставлены.':''):'Записи добавлены только в эту вкладку: браузер не разрешил постоянную запись.',!storageReady);
+ document.querySelector('[data-import]')?.focus();
+});
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();main.focus();main.scrollIntoView();});
 const search=document.querySelector('#search-dialog'),findInput=document.querySelector('#find-input');
 const normalize=q=>q.toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
