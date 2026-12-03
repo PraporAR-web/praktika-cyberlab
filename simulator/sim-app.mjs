@@ -18,6 +18,7 @@ const toolName=()=>{
  const raw=location.hash.slice(1);
  return workspaceTools.some(t=>t[0]===raw)?raw:'desk';
 };
+let openTabs=['desk','helpdesk'], terminalOpen=true, caseOpen=true;
 const currentTicket=()=>tickets.find(t=>t.id===sim.active);
 function saveSim(){
  if(canSave){try{localStorage.setItem(SIM_KEY,JSON.stringify(sim));simStatus.textContent='Сохранено в браузере';simStatus.dataset.ok='true';return;}catch{canSave=false;}}
@@ -49,13 +50,16 @@ function renderSim({focus=false}={}){
  document.querySelector('#open-ticket').title=t.subject;
  toolNav.innerHTML='<p class="nav-label">РАБОЧЕЕ МЕСТО</p>'+workspaceTools.map(([id,label,icon])=>`<a href="#${id}"${id===tool?' aria-current="page"':''}>${simIcon(icon)}<span>${label}</span></a>`).join('');
  const message=feedback?`<p class="sim-notice ${feedback.ok?'':'is-error'}" role="status">${escSim(feedback.text)}</p>`:'';
- const quick=tool==='desk'?'':`<div class="desk-context"><a href="#desk">← Рабочая смена</a><span>${escSim(t.number)} · ${escSim(t.subject)}</span><details><summary>Мои заметки</summary><label class="sr-only" for="desk-note">Заметки по заявке</label><textarea id="desk-note" maxlength="5000" placeholder="Версии, результаты проверок…">${escSim(notes[t.id]??'')}</textarea></details></div>`;
- simMain.innerHTML=quick+message+panelFor[tool](w);
+ if(!openTabs.includes(tool))openTabs.push(tool);
+ const tabs=`<div class="os-tabs" aria-label="Открытые приложения">${openTabs.map(id=>{const [,label,icon]=workspaceTools.find(x=>x[0]===id);return `<div class="os-tab ${id===tool?'active':''}"><a href="#${id}" ${id===tool?'aria-current="page"':''}>${simIcon(icon)}${escSim(label)}</a>${id!=='desk'?`<button data-action="close-tab" data-tab="${id}" aria-label="Закрыть ${escSim(label)}">×</button>`:''}</div>`;}).join('')}</div>`;
+ const showCase=caseOpen&&tool!=='helpdesk'&&tool!=='desk';
+ const showTerminal=terminalOpen&&tool!=='shell'&&tool!=='desk';
+ const casePane=showCase?`<aside class="os-case"><div class="os-panelbar"><strong>ПЕРЕПИСКА · ${escSim(t.number)}</strong><button data-action="toggle-case" aria-label="Скрыть заявку">×</button></div><div class="os-case-body"><p class="eyebrow">${escSim(t.team)}</p><h2>${escSim(t.subject)}</h2><div class="sender-row"><span class="sender-avatar">${escSim(t.sender.split(' ').map(m=>m[0]).join(''))}</span><strong>${escSim(t.sender)}</strong></div><p class="os-bubble message-text">${escSim(t.body)}</p><button class="secondary attach-link" data-action="attachment">${simIcon('clip')} Вложение</button>${w.closed?`<p class="os-closed">Заявка закрыта</p><p class="message-text">${escSim(w.reply)}</p>`:`<form id="close-form" class="os-reply"><label for="ticket-reply">Ответ сотруднику</label><textarea id="ticket-reply" name="reply" maxlength="5000" placeholder="Напиши ответ…">${escSim(w.reply)}</textarea><button class="primary" type="submit">Ответить и закрыть</button></form>`}<details><summary>Рабочий блокнот</summary><label class="sr-only" for="desk-note">Заметки</label><textarea id="desk-note" maxlength="5000">${escSim(notes[t.id]??'')}</textarea></details><a class="os-link" href="#helpdesk">Открыть полную заявку →</a></div></aside>`:'';
+ const terminalPane=showTerminal?`<section class="os-terminal"><div class="os-panelbar"><strong>ТЕРМИНАЛ / LINUX</strong><div><a href="#shell" title="Открыть терминал">↗</a><button data-action="toggle-terminal" aria-label="Свернуть терминал">−</button></div></div>${viewShell(w).replace(/<header[\\s\\S]*?<\\/header>/,'')}</section>`:'';
+ simMain.innerHTML=tabs+`<div class="os-commandbar"><span>${escSim(t.number)} · ${escSim(t.subject)}</span><button data-action="toggle-terminal" aria-pressed="${terminalOpen}">${simIcon('terminal')} Терминал</button><button data-action="toggle-case" aria-pressed="${caseOpen}">${simIcon('inbox')} Заявка</button></div><div class="os-layout ${showCase?'with-case':''}"><div class="os-center"><section class="os-document">${message+panelFor[tool](w)}</section>${terminalPane}</div>${casePane}</div>`;
  if(focus){window.scrollTo(0,0);simMain.focus({preventScroll:true});}
- if(tool==='shell'){
-  const output=simMain.querySelector('#terminal-output');
-  output.scrollTop=output.scrollHeight;
- }
+ const output=simMain.querySelector('#terminal-output');
+ if(output)output.scrollTop=output.scrollHeight;
 }
 function go(tool){
  if(toolName()===tool){renderSim({focus:true});return;}
@@ -86,6 +90,12 @@ simMain.addEventListener('click',e=>{
   saveSim();flash(x);return;
  }
  switch(b.dataset.action){
+  case 'close-tab':{
+   const id=b.dataset.tab;openTabs=openTabs.filter(x=>x!==id);
+   if(toolName()===id)go(openTabs.at(-1)||'desk');else renderSim();break;
+  }
+  case 'toggle-terminal':terminalOpen=!terminalOpen;renderSim();break;
+  case 'toggle-case':caseOpen=!caseOpen;renderSim();break;
   case 'attachment':simDialog.setAttribute('aria-label','Просмотр вложения');dialogContent.innerHTML=viewAttachment(t);simDialog.showModal();break;
   case 'hint':{
    if(w.hints>=t.hints.length)return;
